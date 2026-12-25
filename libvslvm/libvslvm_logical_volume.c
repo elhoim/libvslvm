@@ -302,6 +302,9 @@ int libvslvm_logical_volume_initialize(
 			physical_volume_name_length = narrow_string_length(
 			                               physical_volume_name );
 
+			data_area_descriptor = NULL;
+			physical_volume      = NULL;
+
 			if( libvslvm_volume_group_get_physical_volume_by_name(
 			     volume_group,
 			     physical_volume_name,
@@ -360,7 +363,7 @@ int libvslvm_logical_volume_initialize(
 		if( libfdata_vector_append_segment(
 		     internal_logical_volume->chunks_vector,
 		     &element_index,
-		     0,
+		     ( (libvslvm_internal_physical_volume_t *) physical_volume )->file_io_pool_entry,
 		     stripe_offset,
 		     segment_size,
 		     0,

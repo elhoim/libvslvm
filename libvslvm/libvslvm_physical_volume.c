@@ -1252,10 +1252,67 @@ int libvslvm_physical_volume_get_metadata_area_descriptor(
 	return( 1 );
 }
 
+/* Compares the identifier of the metadata with that of a physical volume label
+ * The identifier in the metadata contains hyphens, the one in the label does not
+ * Returns 1 if the identifiers are equal or if there is no identifier in the metadata, 0 if not or -1 on error
+ */
+int libvslvm_internal_physical_volume_compare_with_label_identifier(
+     libvslvm_internal_physical_volume_t *internal_physical_volume,
+     const uint8_t *label_identifier,
+     libcerror_error_t **error )
+{
+	static char *function      = "libvslvm_internal_physical_volume_compare_with_label_identifier";
+	int identifier_index       = 0;
+	int label_identifier_index = 0;
+
+	if( internal_physical_volume == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid physical volume.",
+		 function );
+
+		return( -1 );
+	}
+	if( label_identifier == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid label identifier.",
+		 function );
+
+		return( -1 );
+	}
+	if( internal_physical_volume->identifier[ 0 ] == 0 )
+	{
+		return( 1 );
+	}
+	for( identifier_index = 0;
+	     identifier_index < 38;
+	     identifier_index++ )
+	{
+		if( internal_physical_volume->identifier[ identifier_index ] == '-' )
+		{
+			continue;
+		}
+		if( ( label_identifier_index >= 32 )
+		 || ( (uint8_t) internal_physical_volume->identifier[ identifier_index ] != label_identifier[ label_identifier_index ] ) )
+		{
+			return( 0 );
+		}
+		label_identifier_index++;
+	}
+	return( 1 );
+}
+
 /* TODO move function into libvslvm_physical_volume_label.c */
 
 /* Reads a physical volume label
- * Returns 1 if successful, 0 if not found or -1 on error
+ * Returns 1 if successful, 0 if not found or if the label is of another physical volume, or -1 on error
  */
 int libvslvm_internal_physical_volume_read_label_data(
      libvslvm_internal_physical_volume_t *internal_physical_volume,
@@ -1496,6 +1553,26 @@ int libvslvm_internal_physical_volume_read_label_data(
 	}
 #endif /* defined( HAVE_DEBUG_OUTPUT ) */
 
+	result = libvslvm_internal_physical_volume_compare_with_label_identifier(
+	          internal_physical_volume,
+	          ( (vslvm_physical_volume_header_t *) &( data[ data_offset ] ) )->identifier,
+	          error );
+
+	if( result == -1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GENERIC,
+		 "%s: unable to compare physical volume identifier.",
+		 function );
+
+		goto on_error;
+	}
+	else if( result == 0 )
+	{
+		return( 0 );
+	}
 	data_offset += sizeof( vslvm_physical_volume_header_t );
 
 	do
@@ -1811,6 +1888,10 @@ int libvslvm_physical_volume_read_label_file_io_pool(
 		 function );
 
 		return( -1 );
+	}
+	else if( result != 0 )
+	{
+		internal_physical_volume->file_io_pool_entry = file_io_pool_entry;
 	}
 	return( result );
 }

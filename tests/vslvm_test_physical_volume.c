@@ -1857,6 +1857,53 @@ int vslvm_test_physical_volume_read_label_and_descriptors(
 	 &( label_data[ 528 ] ),
 	 checksum );
 
+	/* Test with an identifier in the metadata that is different from that of the label
+	 */
+	result = libvslvm_physical_volume_set_identifier(
+	          physical_volume,
+	          "abcdef-1234-5678-9012-3456-7890-654321",
+	          39,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_internal_physical_volume_read_label_data(
+	          (libvslvm_internal_physical_volume_t *) physical_volume,
+	          &( label_data[ 512 ] ),
+	          512,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test with an identifier in the metadata that is the same as that of the label
+	 */
+	result = libvslvm_physical_volume_set_identifier(
+	          physical_volume,
+	          "abcdef-1234-5678-9012-3456-7890-123456",
+	          39,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_internal_physical_volume_compare_with_label_identifier(
+	          (libvslvm_internal_physical_volume_t *) physical_volume,
+	          &( label_data[ 544 ] ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
 	/* Test libvslvm_internal_physical_volume_read_label_data regular and non-label cases
 	 */
 	result = libvslvm_internal_physical_volume_read_label_data(
@@ -1880,6 +1927,32 @@ int vslvm_test_physical_volume_read_label_and_descriptors(
 	 "result",
 	 result,
 	 1 );
+
+	result = libvslvm_internal_physical_volume_compare_with_label_identifier(
+	          NULL,
+	          &( label_data[ 544 ] ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvslvm_internal_physical_volume_compare_with_label_identifier(
+	          (libvslvm_internal_physical_volume_t *) physical_volume,
+	          NULL,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	libcerror_error_free(
+	 &error );
 
 	/* Verify parsed data area descriptors
 	 */
