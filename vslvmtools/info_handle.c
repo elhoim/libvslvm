@@ -354,6 +354,17 @@ int info_handle_set_volume_offset(
 
 		return( -1 );
 	}
+	if( string == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid string.",
+		 function );
+
+		return( -1 );
+	}
 	string_length = system_string_length(
 	                 string );
 
@@ -419,6 +430,17 @@ int info_handle_open_input(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_VALUE_ALREADY_SET,
 		 "%s: invalid info handle - input handle value already set.",
+		 function );
+
+		return( -1 );
+	}
+	if( filename == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid filename.",
 		 function );
 
 		return( -1 );
@@ -505,7 +527,8 @@ int info_handle_open_input(
 
 		goto on_error;
 	}
-/* TODO control maximum number of open handles */
+	/* TODO control maximum number of open handles
+	 */
 	if( libbfio_pool_initialize(
 	     &( info_handle->physical_volume_file_io_pool ),
 	     0,
@@ -562,7 +585,7 @@ int info_handle_open_input(
 on_error:
 	if( info_handle->input_handle != NULL )
 	{
-		libvslvm_handle_initialize(
+		libvslvm_handle_free(
 		 &( info_handle->input_handle ),
 		 NULL );
 	}
@@ -776,7 +799,7 @@ int info_handle_volume_group_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tName:\t\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tName:\t\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -842,7 +865,7 @@ int info_handle_volume_group_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tIdentifier:\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tIdentifier:\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -859,7 +882,7 @@ int info_handle_volume_group_fprint(
 		 error,
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
-		 "%s: unable to retrive sequence number.",
+		 "%s: unable to retrieve sequence number.",
 		 function );
 
 		goto on_error;
@@ -1072,7 +1095,7 @@ on_error:
 	return( -1 );
 }
 
-/* Prints physcial volume information
+/* Prints physical volume information
  * Returns 1 if successful or -1 on error
  */
 int info_handle_physical_volume_fprint(
@@ -1163,7 +1186,7 @@ int info_handle_physical_volume_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tName:\t\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tName:\t\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -1229,7 +1252,7 @@ int info_handle_physical_volume_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tIdentifier:\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tIdentifier:\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -1295,7 +1318,7 @@ int info_handle_physical_volume_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tDevice path:\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tDevice path:\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -1444,7 +1467,7 @@ int info_handle_logical_volume_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tName:\t\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tName:\t\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -1510,7 +1533,7 @@ int info_handle_logical_volume_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\tIdentifier:\t\t\t\t%" PRIs_SYSTEM "\n",
+		 "\tIdentifier:\t\t\t\t%s\n",
 		 value_string );
 
 		memory_free(
@@ -1866,7 +1889,7 @@ int info_handle_stripe_fprint(
 		}
 		fprintf(
 		 info_handle->notify_stream,
-		 "\t\t\tPhysical volume:\t%" PRIs_SYSTEM "\n",
+		 "\t\t\tPhysical volume:\t%s\n",
 		 value_string );
 
 		memory_free(

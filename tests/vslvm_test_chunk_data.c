@@ -50,7 +50,7 @@ int vslvm_test_chunk_data_initialize(
 	int result                        = 0;
 
 #if defined( HAVE_VSLVM_TEST_MEMORY )
-	int number_of_malloc_fail_tests   = 1;
+	int number_of_malloc_fail_tests   = 2;
 	int number_of_memset_fail_tests   = 1;
 	int test_number                   = 0;
 #endif
@@ -323,6 +323,8 @@ int vslvm_test_chunk_data_read_file_io_pool(
 	libbfio_pool_t *file_io_pool      = NULL;
 	libcerror_error_t *error          = NULL;
 	libvslvm_chunk_data_t *chunk_data = NULL;
+	uint8_t *saved_data               = NULL;
+	void *memset_result               = NULL;
 	int entry_index                   = 0;
 	int result                        = 0;
 
@@ -346,13 +348,14 @@ int vslvm_test_chunk_data_read_file_io_pool(
 	 "error",
 	 error );
 
-	if( memory_set(
-	     test_data,
-	     0x5a,
-	     512 ) == NULL )
-	{
-		goto on_error;
-	}
+	memset_result = memory_set(
+	                 test_data,
+	                 0x5a,
+	                 512 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
 	result = libbfio_memory_range_initialize(
 	          &file_io_handle,
 	          &error );
@@ -544,6 +547,33 @@ int vslvm_test_chunk_data_read_file_io_pool(
 	libcerror_error_free(
 	 &error );
 
+	/* Test read error when chunk_data->data is NULL
+	 */
+	saved_data       = chunk_data->data;
+	chunk_data->data = NULL;
+
+	result = libvslvm_chunk_data_read_file_io_pool(
+	          chunk_data,
+	          file_io_pool,
+	          0,
+	          0,
+	          &error );
+
+	chunk_data->data = saved_data;
+	saved_data       = NULL;
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Clean up
 	 */
 	result = libbfio_pool_free(
@@ -644,7 +674,10 @@ int main(
 
 	return( EXIT_SUCCESS );
 
+#if defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT )
+
 on_error:
 	return( EXIT_FAILURE );
+#endif
 }
 

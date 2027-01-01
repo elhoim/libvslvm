@@ -53,8 +53,8 @@ int vslvm_test_metadata_area_initialize(
 	int result                              = 0;
 
 #if defined( HAVE_VSLVM_TEST_MEMORY )
-	int number_of_malloc_fail_tests         = 1;
-	int number_of_memset_fail_tests         = 1;
+	int number_of_malloc_fail_tests         = 4;
+	int number_of_memset_fail_tests         = 2;
 	int test_number                         = 0;
 #endif
 
@@ -285,8 +285,15 @@ int vslvm_test_metadata_area_read_data(
 
 	libcerror_error_t *error                = NULL;
 	libvslvm_metadata_area_t *metadata_area = NULL;
+	void *memcpy_result                     = NULL;
+	void *memset_result                     = NULL;
 	uint32_t checksum                       = 0;
 	int result                              = 0;
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+	int number_of_malloc_fail_tests         = 8;
+	int test_number                         = 0;
+#endif
 
 	/* Initialize test
 	 */
@@ -307,20 +314,23 @@ int vslvm_test_metadata_area_read_data(
 	 "error",
 	 error );
 
-	if( memory_set(
-	     metadata_area_data,
-	     0,
-	     512 ) == NULL )
-	{
-		goto on_error;
-	}
-	if( memory_copy(
-	     &( metadata_area_data[ 4 ] ),
-	     "\x20LVM2\x20x[5A%r0N*>",
-	     16 ) == NULL )
-	{
-		goto on_error;
-	}
+	memset_result = memory_set(
+	                 metadata_area_data,
+	                 0,
+	                 512 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	memcpy_result = memory_copy(
+	                 &( metadata_area_data[ 4 ] ),
+	                 "\x20LVM2\x20x[5A%r0N*>",
+	                 16 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy_result",
+	 memcpy_result );
 	byte_stream_copy_from_uint32_little_endian(
 	 &( metadata_area_data[ 20 ] ),
 	 (uint32_t) 1 );
@@ -502,6 +512,8 @@ int vslvm_test_metadata_area_read_data(
 	          4096,
 	          &error );
 
+	metadata_area_data[ 4 ] = 0x20;
+
 	VSLVM_TEST_ASSERT_EQUAL_INT(
 	 "result",
 	 result,
@@ -513,6 +525,61 @@ int vslvm_test_metadata_area_read_data(
 
 	libcerror_error_free(
 	 &error );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+	/* Test malloc failures during libvslvm_metadata_area_read_data
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 metadata_area_data,
+	 checksum );
+
+	for( test_number = 0;
+	     test_number < number_of_malloc_fail_tests;
+	     test_number++ )
+	{
+		result = libvslvm_metadata_area_free(
+		          &metadata_area,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvslvm_metadata_area_initialize(
+		          &metadata_area,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		vslvm_test_malloc_attempts_before_fail = test_number;
+
+		result = libvslvm_metadata_area_read_data(
+		          metadata_area,
+		          metadata_area_data,
+		          512,
+		          4096,
+		          &error );
+
+		if( vslvm_test_malloc_attempts_before_fail != -1 )
+		{
+			vslvm_test_malloc_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
 
 	/* Clean up
 	 */
@@ -561,6 +628,8 @@ int vslvm_test_metadata_area_read_file_io_handle(
 	libbfio_handle_t *file_io_handle        = NULL;
 	libcerror_error_t *error                = NULL;
 	libvslvm_metadata_area_t *metadata_area = NULL;
+	void *memcpy_result                     = NULL;
+	void *memset_result                     = NULL;
 	uint32_t checksum                       = 0;
 	int result                              = 0;
 
@@ -583,20 +652,23 @@ int vslvm_test_metadata_area_read_file_io_handle(
 	 "error",
 	 error );
 
-	if( memory_set(
-	     metadata_area_data,
-	     0,
-	     512 ) == NULL )
-	{
-		goto on_error;
-	}
-	if( memory_copy(
-	     &( metadata_area_data[ 4 ] ),
-	     "\x20LVM2\x20x[5A%r0N*>",
-	     16 ) == NULL )
-	{
-		goto on_error;
-	}
+	memset_result = memory_set(
+	                 metadata_area_data,
+	                 0,
+	                 512 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	memcpy_result = memory_copy(
+	                 &( metadata_area_data[ 4 ] ),
+	                 "\x20LVM2\x20x[5A%r0N*>",
+	                 16 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy_result",
+	 memcpy_result );
 	result = libvslvm_checksum_calculate_weak_crc32(
 	          &checksum,
 	          &( metadata_area_data[ 4 ] ),
@@ -869,7 +941,10 @@ int main(
 
 	return( EXIT_SUCCESS );
 
+#if defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT )
+
 on_error:
 	return( EXIT_FAILURE );
+#endif
 }
 

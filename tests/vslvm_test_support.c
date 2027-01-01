@@ -774,15 +774,18 @@ int vslvm_test_check_volume_signature_file_io_handle_memory(
 
 	libbfio_handle_t *file_io_handle = NULL;
 	libcerror_error_t *error         = NULL;
+	void *memcpy_result              = NULL;
+	void *memset_result              = NULL;
 	int result                       = 0;
 
-	if( memory_set(
-	     test_data,
-	     0,
-	     1024 ) == NULL )
-	{
-		goto on_error;
-	}
+	memset_result = memory_set(
+	                 test_data,
+	                 0,
+	                 1024 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
 	result = libbfio_memory_range_initialize(
 	          &file_io_handle,
 	          &error );
@@ -820,13 +823,14 @@ int vslvm_test_check_volume_signature_file_io_handle_memory(
 
 	/* Test valid LVM2 PV label signature at offset 512 (returns 1)
 	 */
-	if( memory_copy(
-	     &( test_data[ 512 ] ),
-	     "LABELONE",
-	     8 ) == NULL )
-	{
-		goto on_error;
-	}
+	memcpy_result = memory_copy(
+	                 &( test_data[ 512 ] ),
+	                 "LABELONE",
+	                 8 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy_result",
+	 memcpy_result );
 	result = libvslvm_check_volume_signature_file_io_handle(
 	          file_io_handle,
 	          &error );
@@ -905,19 +909,30 @@ int vslvm_test_check_volume_signature_file(
 {
 	uint8_t test_data[ 1024 ];
 
-	const char *filename     = "vslvm_test_support.tmp";
-	FILE *stream             = NULL;
-	libcerror_error_t *error = NULL;
-	size_t write_count       = 0;
-	int result               = 0;
+	const char *filename            = "vslvm_test_support.tmp";
+	FILE *stream                    = NULL;
+	libcerror_error_t *error        = NULL;
+	void *memcpy_result             = NULL;
+	void *memset_result             = NULL;
+	size_t write_count              = 0;
+	int result                      = 0;
 
-	if( memory_set(
-	     test_data,
-	     0,
-	     1024 ) == NULL )
-	{
-		goto on_error;
-	}
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	const wchar_t *wide_filename    = L"vslvm_test_support.tmp";
+#endif
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+	int number_of_malloc_fail_tests = 8;
+	int test_number                 = 0;
+#endif
+
+	memset_result = memory_set(
+	                 test_data,
+	                 0,
+	                 1024 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
 	/* Write non-matching signature file
 	 */
 	stream = file_stream_open(
@@ -960,15 +975,31 @@ int vslvm_test_check_volume_signature_file(
 	 "error",
 	 error );
 
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	result = libvslvm_check_volume_signature_wide(
+	          wide_filename,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	VSLVM_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+#endif /* defined( HAVE_WIDE_CHARACTER_TYPE ) */
+
 	/* Write matching LVM2 signature at offset 512
 	 */
-	if( memory_copy(
-	     &( test_data[ 512 ] ),
-	     "LABELONE",
-	     8 ) == NULL )
-	{
-		goto on_error;
-	}
+	memcpy_result = memory_copy(
+	                 &( test_data[ 512 ] ),
+	                 "LABELONE",
+	                 8 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy_result",
+	 memcpy_result );
 	stream = file_stream_open(
 	          filename,
 	          FILE_STREAM_BINARY_OPEN_WRITE );
@@ -1009,6 +1040,88 @@ int vslvm_test_check_volume_signature_file(
 	 "error",
 	 error );
 
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	result = libvslvm_check_volume_signature_wide(
+	          wide_filename,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSLVM_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+#endif /* defined( HAVE_WIDE_CHARACTER_TYPE ) */
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+	for( test_number = 0;
+	     test_number < number_of_malloc_fail_tests;
+	     test_number++ )
+	{
+		/* Test libvslvm_check_volume_signature with malloc failing
+		 */
+		vslvm_test_malloc_attempts_before_fail = test_number;
+
+		result = libvslvm_check_volume_signature(
+		          filename,
+		          &error );
+
+		if( vslvm_test_malloc_attempts_before_fail != -1 )
+		{
+			vslvm_test_malloc_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSLVM_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	for( test_number = 0;
+	     test_number < number_of_malloc_fail_tests;
+	     test_number++ )
+	{
+		/* Test libvslvm_check_volume_signature_wide with malloc failing
+		 */
+		vslvm_test_malloc_attempts_before_fail = test_number;
+
+		result = libvslvm_check_volume_signature_wide(
+		          wide_filename,
+		          &error );
+
+		if( vslvm_test_malloc_attempts_before_fail != -1 )
+		{
+			vslvm_test_malloc_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSLVM_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#endif /* defined( HAVE_WIDE_CHARACTER_TYPE ) */
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
 	/* Clean up temporary file
 	 */
 	remove(
@@ -1031,6 +1144,24 @@ int vslvm_test_check_volume_signature_file(
 
 	libcerror_error_free(
 	 &error );
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	result = libvslvm_check_volume_signature_wide(
+	          wide_filename,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+#endif /* defined( HAVE_WIDE_CHARACTER_TYPE ) */
 
 	return( 1 );
 

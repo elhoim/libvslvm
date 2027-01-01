@@ -72,7 +72,7 @@ int libvslvm_stripe_initialize(
 		 "%s: unable to create stripe.",
 		 function );
 
-		goto on_error;
+		return( -1 );
 	}
 	if( memory_set(
 	     internal_stripe,
@@ -86,19 +86,14 @@ int libvslvm_stripe_initialize(
 		 "%s: unable to clear stripe.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 internal_stripe );
+
+		return( -1 );
 	}
 	*stripe = (libvslvm_stripe_t *) internal_stripe;
 
 	return( 1 );
-
-on_error:
-	if( internal_stripe != NULL )
-	{
-		memory_free(
-		 internal_stripe );
-	}
-	return( -1 );
 }
 
 /* Frees a stripe
@@ -228,6 +223,18 @@ int libvslvm_stripe_get_physical_volume_name(
 	}
 	internal_stripe = (libvslvm_internal_stripe_t *) stripe;
 
+	if( ( internal_stripe->physical_volume_name == NULL )
+	 || ( internal_stripe->physical_volume_name_size == 0 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_VALUE_MISSING,
+		 "%s: invalid stripe - missing physical volume name.",
+		 function );
+
+		return( -1 );
+	}
 	if( physical_volume_name == NULL )
 	{
 		libcerror_error_set(

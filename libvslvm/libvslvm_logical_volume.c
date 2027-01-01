@@ -137,7 +137,8 @@ int libvslvm_logical_volume_initialize(
 
 		return( -1 );
 	}
-/* TODO determine how the LVM raid chunk size is determined, 64k seems to be pretty standard */
+	/* TODO determine how the LVM raid chunk size is determined, 64k seems to be pretty standard
+	 */
 	if( libfdata_vector_initialize(
 	     &( internal_logical_volume->chunks_vector ),
 	     (size64_t) ( 64 * 1024 ),
@@ -222,7 +223,8 @@ int libvslvm_logical_volume_initialize(
 
 			goto on_error;
 		}
-/* TODO add support for multi stripe segments */
+		/* TODO add support for multi stripe segments
+		 */
 		if( number_of_stripes != 1 )
 		{
 			libcerror_error_set(
@@ -357,9 +359,11 @@ int libvslvm_logical_volume_initialize(
 				 */
 				stripe_offset += data_area_descriptor->offset;
 			}
-/* TODO check segment size ? */
+			/* TODO check segment size ?
+			 */
 		}
-/* TODO skip the append if the physical volumes are not available? */
+		/* TODO skip the append if the physical volumes are not available?
+		 */
 		if( libfdata_vector_append_segment(
 		     internal_logical_volume->chunks_vector,
 		     &element_index,
@@ -569,6 +573,28 @@ ssize_t libvslvm_internal_logical_volume_read_buffer_from_file_io_pool(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS,
 		 "%s: invalid logical volume - current offset value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
+	if( buffer == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid buffer.",
+		 function );
+
+		return( -1 );
+	}
+	if( buffer_size > (size_t) SSIZE_MAX )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_EXCEEDS_MAXIMUM,
+		 "%s: invalid buffer size value exceeds maximum.",
 		 function );
 
 		return( -1 );

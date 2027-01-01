@@ -219,7 +219,12 @@ int mount_handle_initialize(
 		 "%s: unable to clear mount handle.",
 		 function );
 
-		goto on_error;
+		memory_free(
+		 *mount_handle );
+
+		*mount_handle = NULL;
+
+		return( -1 );
 	}
 	if( mount_file_system_initialize(
 	     &( ( *mount_handle )->file_system ),
@@ -471,6 +476,17 @@ int mount_handle_set_offset(
 
 		return( -1 );
 	}
+	if( string == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid string.",
+		 function );
+
+		return( -1 );
+	}
 	string_length = system_string_length(
 	                 string );
 
@@ -686,10 +702,11 @@ int mount_handle_open(
 
 		goto on_error;
 	}
-/* TODO determine if the first file is a metadata only file and change filenames accordingly
- */
+	/* TODO determine if the first file is a metadata only file and change filenames accordingly
+	 */
 
-/* TODO control maximum number of handles */
+	/* TODO control maximum number of handles
+	 */
 	if( libbfio_pool_initialize(
 	     &physical_volume_file_io_pool,
 	     0,
@@ -874,6 +891,12 @@ on_error:
 		 &( mount_handle->volume_group ),
 		 NULL );
 	}
+	if( handle != NULL )
+	{
+		libvslvm_handle_free(
+		 &handle,
+		 NULL );
+	}
 	if( physical_volume_file_io_handle != NULL )
 	{
 		libbfio_handle_free(
@@ -884,12 +907,6 @@ on_error:
 	{
 		libbfio_pool_free(
 		 &physical_volume_file_io_pool,
-		 NULL );
-	}
-	if( handle != NULL )
-	{
-		libvslvm_handle_free(
-		 &handle,
 		 NULL );
 	}
 	if( handle_file_io_handle != NULL )
@@ -1001,7 +1018,7 @@ int mount_handle_close(
 	}
 	if( libvslvm_handle_free(
 	     &( mount_handle->handle ),
-	     error ) != 0 )
+	     error ) != 1 )
 	{
 		libcerror_error_set(
 		 error,
