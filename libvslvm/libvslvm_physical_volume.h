@@ -74,6 +74,10 @@ struct libvslvm_internal_physical_volume
 	/* The metadata area descriptors array
 	 */
 	libcdata_array_t *metadata_area_descriptors_array;
+
+	/* The file IO pool entry of the file that contains the physical volume
+	 */
+	int file_io_pool_entry;
 };
 
 int libvslvm_physical_volume_initialize(
@@ -184,6 +188,11 @@ int libvslvm_physical_volume_get_metadata_area_descriptor(
      libvslvm_physical_volume_t *physical_volume,
      int data_area_descriptor_index,
      libvslvm_data_area_descriptor_t **data_area_descriptor,
+     libcerror_error_t **error );
+
+int libvslvm_internal_physical_volume_compare_with_label_identifier(
+     libvslvm_internal_physical_volume_t *internal_physical_volume,
+     const uint8_t *label_identifier,
      libcerror_error_t **error );
 
 int libvslvm_internal_physical_volume_read_label_data(

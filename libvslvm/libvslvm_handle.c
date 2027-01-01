@@ -1550,6 +1550,7 @@ int libvslvm_internal_handle_open_read_data_area_table(
 	libvslvm_volume_group_t *volume_group       = NULL;
 	static char *function                       = "libvslvm_internal_handle_open_read_data_area_table";
 	off64_t file_offset                         = 0;
+	int file_io_pool_entry                      = 0;
 	int number_of_file_io_handles               = 0;
 	int number_of_data_area_descriptors         = 0;
 	int number_of_physical_volumes              = 0;
@@ -1641,6 +1642,8 @@ int libvslvm_internal_handle_open_read_data_area_table(
 	     physical_volume_index < number_of_physical_volumes;
 	     physical_volume_index++ )
 	{
+		physical_volume = NULL;
+
 		if( libvslvm_volume_group_get_physical_volume(
 		     volume_group,
 		     physical_volume_index,
@@ -1657,36 +1660,61 @@ int libvslvm_internal_handle_open_read_data_area_table(
 
 			return( -1 );
 		}
-		/* The physical volume label can be stored in one of the first 4 sectors
+		/* The files do not have to be in the same order as the physical volumes in the metadata
 		 */
-		file_offset = 0;
+		result = 0;
 
-		while( file_offset < 2048 )
+		for( file_io_pool_entry = 0;
+		     file_io_pool_entry < number_of_file_io_handles;
+		     file_io_pool_entry++ )
 		{
-			result = libvslvm_physical_volume_read_label_file_io_pool(
-			          physical_volume,
-			          file_io_pool,
-			          physical_volume_index,
-			          file_offset,
-			          error );
+			/* The physical volume label can be stored in one of the first 4 sectors
+			 */
+			file_offset = 0;
 
-			if( result == -1 )
+			while( file_offset < 2048 )
 			{
-				libcerror_error_set(
-				 error,
-				 LIBCERROR_ERROR_DOMAIN_IO,
-				 LIBCERROR_IO_ERROR_READ_FAILED,
-				 "%s: unable to read physical volume label at offset: %" PRIi64 ".",
-				 function,
-				 file_offset );
+				result = libvslvm_physical_volume_read_label_file_io_pool(
+				          physical_volume,
+				          file_io_pool,
+				          file_io_pool_entry,
+				          file_offset,
+				          error );
 
-				return( -1 );
+				if( result == -1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_IO,
+					 LIBCERROR_IO_ERROR_READ_FAILED,
+					 "%s: unable to read physical volume label at offset: %" PRIi64 ".",
+					 function,
+					 file_offset );
+
+					return( -1 );
+				}
+				else if( result != 0 )
+				{
+					break;
+				}
+				file_offset += 512;
 			}
-			else if( result != 0 )
+			if( result != 0 )
 			{
 				break;
 			}
-			file_offset += 512;
+		}
+		if( result == 0 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_VALUE_MISSING,
+			 "%s: missing label of physical volume: %d.",
+			 function,
+			 physical_volume_index );
+
+			return( -1 );
 		}
 		if( libvslvm_physical_volume_get_number_of_data_area_descriptors(
 		     physical_volume,
