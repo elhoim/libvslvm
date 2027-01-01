@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #endif
 
+#include "vslvm_test_function_hooks.h"
 #include "vslvm_test_libcerror.h"
 #include "vslvm_test_libvslvm.h"
 #include "vslvm_test_macros.h"
@@ -1225,6 +1226,71 @@ on_error:
 	return( 0 );
 }
 
+#if defined( VSLVM_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME )
+
+/* Tests the mount_file_system_initialize function with clock_gettime failing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_mount_file_system_initialize_clock_failure(
+     void )
+{
+	libcerror_error_t *error         = NULL;
+	mount_file_system_t *file_system = NULL;
+	int result                       = 0;
+
+	vslvm_test_clock_gettime_attempts_before_fail = 0;
+
+	result = mount_file_system_initialize(
+	          &file_system,
+	          &error );
+
+	if( vslvm_test_clock_gettime_attempts_before_fail != -1 )
+	{
+		vslvm_test_clock_gettime_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		VSLVM_TEST_ASSERT_IS_NULL(
+		 "file_system",
+		 file_system );
+
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1263,6 +1329,14 @@ int main(
 	VSLVM_TEST_RUN(
 	 "mount_file_system_paths",
 	 vslvm_test_tools_mount_file_system_paths );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME )
+
+	VSLVM_TEST_RUN(
+	 "mount_file_system_initialize_clock_failure",
+	 vslvm_test_tools_mount_file_system_initialize_clock_failure );
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME ) */
 
 	return( EXIT_SUCCESS );
 

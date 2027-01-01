@@ -169,9 +169,12 @@ stamp-h[1-9]
 /tests/vslvm_test_tools_info_handle
 /tests/vslvm_test_tools_mount_file_entry
 /tests/vslvm_test_tools_mount_file_system
+/tests/vslvm_test_tools_mount_fuse
 /tests/vslvm_test_tools_mount_handle
 /tests/vslvm_test_tools_output
 /tests/vslvm_test_tools_signal
+/tests/vslvm_test_tools_vslvminfo
+/tests/vslvm_test_tools_vslvmmount
 /tests/vslvm_test_volume_group
 
 # Local library dependencies specific files

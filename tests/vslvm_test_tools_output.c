@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #endif
 
+#include "vslvm_test_function_hooks.h"
 #include "vslvm_test_libcerror.h"
 #include "vslvm_test_macros.h"
 #include "vslvm_test_unused.h"
@@ -224,6 +225,82 @@ on_error:
 	return( 0 );
 }
 
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+
+/* Tests the vslvmtools_output_initialize function with setvbuf failing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_output_initialize_failures(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	/* Test where setvbuf of stdout fails
+	 */
+	vslvm_test_setvbuf_attempts_before_fail = 0;
+
+	result = vslvmtools_output_initialize(
+	          _IONBF,
+	          &error );
+
+	if( vslvm_test_setvbuf_attempts_before_fail != -1 )
+	{
+		vslvm_test_setvbuf_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test where setvbuf of stderr fails
+	 */
+	vslvm_test_setvbuf_attempts_before_fail = 1;
+
+	result = vslvmtools_output_initialize(
+	          _IONBF,
+	          &error );
+
+	if( vslvm_test_setvbuf_attempts_before_fail != -1 )
+	{
+		vslvm_test_setvbuf_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -254,6 +331,14 @@ int main(
 	VSLVM_TEST_RUN(
 	 "vslvmtools_output_version_detailed_fprint",
 	 vslvm_test_tools_output_version_detailed_fprint );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+
+	VSLVM_TEST_RUN(
+	 "vslvmtools_output_initialize_failures",
+	 vslvm_test_tools_output_initialize_failures );
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */
 
 	return( EXIT_SUCCESS );
 

@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #endif
 
+#include "vslvm_test_function_hooks.h"
 #include "vslvm_test_functions.h"
 #include "vslvm_test_getopt.h"
 #include "vslvm_test_libbfio.h"
@@ -41,6 +42,7 @@
 #include "vslvm_test_libvslvm.h"
 #include "vslvm_test_macros.h"
 #include "vslvm_test_memory.h"
+#include "vslvm_test_unused.h"
 
 #if defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT )
 #include "../libvslvm/libvslvm_checksum.h"
@@ -587,6 +589,15 @@ int vslvm_test_handle_close_source(
 	}
 	return( result );
 }
+
+#if !defined( LIBVSLVM_HAVE_BFIO )
+
+LIBVSLVM_EXTERN \
+int libvslvm_check_volume_signature_file_io_handle(
+     libbfio_handle_t *file_io_handle,
+     libcerror_error_t **error );
+
+#endif /* !defined( LIBVSLVM_HAVE_BFIO ) */
 
 /* Tests the libvslvm_handle_initialize function
  * Returns 1 if successful or 0 if not
@@ -4560,6 +4571,1118 @@ on_error:
 	return( 0 );
 }
 
+static const char *vslvm_test_handle_file_io_metadata =
+	"testvg {\n"
+	"id = \"123456-1234-1234-1234-1234-1234-123456\"\n"
+	"seqno = 1\n"
+	"extent_size = 128\n"
+	"physical_volumes {\n"
+	"pv0 {\n"
+	"id = \"abcdef-1234-5678-9012-3456-7890-123456\"\n"
+	"device = \"/dev/loop0\"\n"
+	"dev_size = 144\n"
+	"pe_start = 16\n"
+	"pe_count = 1\n"
+	"}\n"
+	"}\n"
+	"logical_volumes {\n"
+	"lv0 {\n"
+	"id = \"fedcba-4321-8765-2109-6543-0987-654321\"\n"
+	"segment_count = 1\n"
+	"segment1 {\n"
+	"start_extent = 0\n"
+	"extent_count = 1\n"
+	"type = \"striped\"\n"
+	"stripe_count = 1\n"
+	"stripes = [\n"
+	"\"pv0\", 0\n"
+	"]\n"
+	"}\n"
+	"}\n"
+	"}\n"
+	"}\n";
+
+/* Data of a file IO handle of which the functions can be made to fail
+ */
+typedef struct vslvm_test_handle_file_io vslvm_test_handle_file_io_t;
+
+struct vslvm_test_handle_file_io
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* Value to indicate the file IO handle is open
+	 */
+	int is_open;
+
+	/* Value to indicate the close function should fail
+	 */
+	int fail_close;
+
+	/* Value to indicate the is open function should fail
+	 */
+	int fail_is_open;
+};
+
+/* Opens the test file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int vslvm_test_handle_file_io_open(
+            intptr_t *io_handle,
+            int access_flags VSLVM_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error VSLVM_TEST_ATTRIBUTE_UNUSED )
+{
+	VSLVM_TEST_UNREFERENCED_PARAMETER( access_flags )
+	VSLVM_TEST_UNREFERENCED_PARAMETER( error )
+
+	( (vslvm_test_handle_file_io_t *) io_handle )->is_open = 1;
+	( (vslvm_test_handle_file_io_t *) io_handle )->offset  = 0;
+
+	return( 1 );
+}
+
+/* Closes the test file IO handle
+ * Returns 0 if successful or -1 on error
+ */
+static int vslvm_test_handle_file_io_close(
+            intptr_t *io_handle,
+            libcerror_error_t **error )
+{
+	vslvm_test_handle_file_io_t *file_io = (vslvm_test_handle_file_io_t *) io_handle;
+
+	file_io->is_open = 0;
+
+	if( file_io->fail_close != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+		 "unable to close." );
+
+		return( -1 );
+	}
+	return( 0 );
+}
+
+/* Reads from the test file IO handle
+ * Returns the number of bytes read
+ */
+static ssize_t vslvm_test_handle_file_io_read(
+                intptr_t *io_handle,
+                uint8_t *buffer,
+                size_t size,
+                libcerror_error_t **error VSLVM_TEST_ATTRIBUTE_UNUSED )
+{
+	vslvm_test_handle_file_io_t *file_io = (vslvm_test_handle_file_io_t *) io_handle;
+
+	VSLVM_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( file_io->offset >= (off64_t) file_io->data_size )
+	{
+		return( 0 );
+	}
+	if( size > ( file_io->data_size - (size_t) file_io->offset ) )
+	{
+		size = file_io->data_size - (size_t) file_io->offset;
+	}
+	if( memory_copy(
+	     buffer,
+	     &( file_io->data[ file_io->offset ] ),
+	     size ) == NULL )
+	{
+		return( -1 );
+	}
+	file_io->offset += size;
+
+	return( (ssize_t) size );
+}
+
+/* Seeks an offset in the test file IO handle
+ * Returns the offset
+ */
+static off64_t vslvm_test_handle_file_io_seek_offset(
+                intptr_t *io_handle,
+                off64_t offset,
+                int whence VSLVM_TEST_ATTRIBUTE_UNUSED,
+                libcerror_error_t **error VSLVM_TEST_ATTRIBUTE_UNUSED )
+{
+	VSLVM_TEST_UNREFERENCED_PARAMETER( whence )
+	VSLVM_TEST_UNREFERENCED_PARAMETER( error )
+
+	( (vslvm_test_handle_file_io_t *) io_handle )->offset = offset;
+
+	return( offset );
+}
+
+/* Determines if the test file IO handle is open
+ * Returns 1 if open, 0 if not or -1 on error
+ */
+static int vslvm_test_handle_file_io_is_open(
+            intptr_t *io_handle,
+            libcerror_error_t **error )
+{
+	vslvm_test_handle_file_io_t *file_io = (vslvm_test_handle_file_io_t *) io_handle;
+
+	if( file_io->fail_is_open != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_GENERIC,
+		 "unable to determine if open." );
+
+		return( -1 );
+	}
+	return( file_io->is_open );
+}
+
+/* Tests the handle functions with a file IO handle of which functions fail
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_handle_file_io_handle_failures(
+     void )
+{
+	uint8_t image_data[ 16384 ];
+
+	vslvm_test_handle_file_io_t file_io;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libvslvm_handle_t *handle        = NULL;
+	int result                       = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_handle_build_synthetic_image(
+	          image_data,
+	          16384,
+	          1,
+	          1,
+	          1,
+	          vslvm_test_handle_file_io_metadata,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_set(
+	 &file_io,
+	 0,
+	 sizeof( vslvm_test_handle_file_io_t ) );
+
+	file_io.data      = image_data;
+	file_io.data_size = 16384;
+
+	result = libbfio_handle_initialize(
+	          &file_io_handle,
+	          (intptr_t *) &file_io,
+	          NULL,
+	          NULL,
+	          &vslvm_test_handle_file_io_open,
+	          &vslvm_test_handle_file_io_close,
+	          &vslvm_test_handle_file_io_read,
+	          NULL,
+	          &vslvm_test_handle_file_io_seek_offset,
+	          NULL,
+	          &vslvm_test_handle_file_io_is_open,
+	          NULL,
+	          LIBBFIO_FLAG_IO_HANDLE_NON_MANAGED,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_initialize(
+	          &handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases where is open fails
+	 */
+	file_io.fail_is_open = 1;
+
+	result = libvslvm_handle_open_file_io_handle(
+	          handle,
+	          file_io_handle,
+	          LIBVSLVM_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvslvm_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	file_io.fail_is_open = 0;
+
+	/* Test error cases where close fails
+	 */
+	file_io.fail_close = 1;
+
+	result = libvslvm_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvslvm_handle_open_file_io_handle(
+	          handle,
+	          file_io_handle,
+	          LIBVSLVM_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_close(
+	          handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test libvslvm_handle_free of an open handle of which close fails
+	 */
+	result = libvslvm_handle_open_file_io_handle(
+	          handle,
+	          file_io_handle,
+	          LIBVSLVM_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_free(
+	          &handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NULL(
+	 "handle",
+	 handle );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	file_io.fail_close = 0;
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( handle != NULL )
+	{
+		libvslvm_handle_free(
+		 &handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Writes a synthetic image to a file
+ * Returns 1 if successful or -1 on error
+ */
+static int vslvm_test_handle_write_synthetic_image(
+            const char *filename,
+            int number_of_data_areas,
+            const char *metadata_text )
+{
+	uint8_t image_data[ 16384 ];
+
+	FILE *stream       = NULL;
+	size_t write_count = 0;
+
+	if( vslvm_test_handle_build_synthetic_image(
+	     image_data,
+	     16384,
+	     number_of_data_areas,
+	     1,
+	     1,
+	     metadata_text,
+	     NULL ) != 1 )
+	{
+		return( -1 );
+	}
+	stream = file_stream_open(
+	          filename,
+	          FILE_STREAM_BINARY_OPEN_WRITE );
+
+	if( stream == NULL )
+	{
+		return( -1 );
+	}
+	write_count = file_stream_write(
+	               stream,
+	               image_data,
+	               16384 );
+
+	if( ( file_stream_close(
+	       stream ) != 0 )
+	 || ( write_count != 16384 ) )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Tests opening physical volume files that do not match the metadata
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_handle_open_physical_volume_files_errors(
+     void )
+{
+	char filename_buffer[ 40 ] = "vslvm_test_handle_physical.tmp";
+	char *filenames[ 1 ];
+
+	/* Case 0: no physical volumes in the metadata, case 1: physical volume without data area
+	 */
+	const char *metadata_texts[ 2 ] = {
+		"testvg {\nextent_size = 128\n}\n",
+		"testvg {\nextent_size = 128\nphysical_volumes {\npv0 {\n}\n}\n}\n" };
+
+	int number_of_data_areas[ 2 ] = { 1, 0 };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libbfio_pool_t *file_io_pool     = NULL;
+	libcerror_error_t *error         = NULL;
+	libvslvm_handle_t *handle        = NULL;
+	int entry_index                  = 0;
+	int result                       = 0;
+	int test_case                    = 0;
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+	int test_number                  = 0;
+#endif
+
+	filenames[ 0 ] = filename_buffer;
+
+	for( test_case = 0;
+	     test_case < 2;
+	     test_case++ )
+	{
+		result = vslvm_test_handle_write_synthetic_image(
+		          filename_buffer,
+		          number_of_data_areas[ test_case ],
+		          metadata_texts[ test_case ] );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvslvm_handle_initialize(
+		          &handle,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvslvm_handle_open(
+		          handle,
+		          filename_buffer,
+		          LIBVSLVM_OPEN_READ,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvslvm_handle_open_physical_volume_files(
+		          handle,
+		          filenames,
+		          1,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libbfio_file_initialize(
+		          &file_io_handle,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_file_set_name(
+		          file_io_handle,
+		          filename_buffer,
+		          narrow_string_length( filename_buffer ),
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_pool_initialize(
+		          &file_io_pool,
+		          0,
+		          0,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_pool_append_handle(
+		          file_io_pool,
+		          &entry_index,
+		          file_io_handle,
+		          LIBBFIO_OPEN_READ,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		file_io_handle = NULL;
+
+		result = libvslvm_handle_open_physical_volume_files_file_io_pool(
+		          handle,
+		          file_io_pool,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libvslvm_handle_close(
+		          handle,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		result = libvslvm_handle_free(
+		          &handle,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_pool_free(
+		          &file_io_pool,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* Test libvslvm_handle_open_physical_volume_files_file_io_pool with the pool already set
+	 */
+	result = vslvm_test_handle_write_synthetic_image(
+	          filename_buffer,
+	          1,
+	          vslvm_test_handle_file_io_metadata );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_initialize(
+	          &handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_open(
+	          handle,
+	          filename_buffer,
+	          LIBVSLVM_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_file_initialize(
+	          &file_io_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_file_set_name(
+	          file_io_handle,
+	          filename_buffer,
+	          narrow_string_length( filename_buffer ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_pool_initialize(
+	          &file_io_pool,
+	          0,
+	          0,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_pool_append_handle(
+	          file_io_pool,
+	          &entry_index,
+	          file_io_handle,
+	          LIBBFIO_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	file_io_handle = NULL;
+
+	result = libvslvm_handle_open_physical_volume_files_file_io_pool(
+	          handle,
+	          file_io_pool,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_open_physical_volume_files_file_io_pool(
+	          handle,
+	          file_io_pool,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvslvm_handle_close(
+	          handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	/* Test libvslvm_handle_open_physical_volume_files with every malloc failing
+	 */
+	result = libvslvm_handle_open(
+	          handle,
+	          filename_buffer,
+	          LIBVSLVM_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 128;
+	     test_number++ )
+	{
+		vslvm_test_malloc_attempts_before_fail = test_number;
+
+		result = libvslvm_handle_open_physical_volume_files(
+		          handle,
+		          filenames,
+		          1,
+		          &error );
+
+		if( vslvm_test_malloc_attempts_before_fail != -1 )
+		{
+			vslvm_test_malloc_attempts_before_fail = -1;
+
+			break;
+		}
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	VSLVM_TEST_ASSERT_LESS_THAN_INT(
+	 "test_number",
+	 test_number,
+	 128 );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_close(
+	          handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+	result = libvslvm_handle_free(
+	          &handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_pool_free(
+	          &file_io_pool,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 filename_buffer );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( handle != NULL )
+	{
+		libvslvm_handle_free(
+		 &handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_io_pool != NULL )
+	{
+		libbfio_pool_free(
+		 &file_io_pool,
+		 NULL );
+	}
+	remove(
+	 filename_buffer );
+
+	return( 0 );
+}
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+/* Tests the libvslvm_handle_close function with memset and close failing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_handle_close_failures(
+     void )
+{
+	char filename_buffer[ 40 ] = "vslvm_test_handle_close.tmp";
+	char *filenames[ 1 ];
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+	int *attempts_before_fail[ 4 ] = {
+		&vslvm_test_memset_attempts_before_fail,
+		&vslvm_test_close_attempts_before_fail,
+		&vslvm_test_close_attempts_before_fail,
+		&vslvm_test_close_attempts_before_fail };
+
+	/* The number of times close fails once it starts to fail
+	 * a descriptor that cannot be closed also makes the later attempts to close it fail
+	 */
+	int number_of_close_failures[ 4 ] = { 1, 1, 2, 3 };
+	int number_of_types               = 4;
+#else
+	int *attempts_before_fail[ 1 ] = {
+		&vslvm_test_memset_attempts_before_fail };
+
+	int number_of_types = 1;
+#endif
+
+	libcerror_error_t *error  = NULL;
+	libvslvm_handle_t *handle = NULL;
+	int failed                = 0;
+	int result                = 0;
+	int test_number           = 0;
+	int type_index            = 0;
+
+	filenames[ 0 ] = filename_buffer;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_handle_write_synthetic_image(
+	          filename_buffer,
+	          1,
+	          vslvm_test_handle_file_io_metadata );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( type_index = 0;
+	     type_index < number_of_types;
+	     type_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 32;
+		     test_number++ )
+		{
+			result = libvslvm_handle_initialize(
+			          &handle,
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libvslvm_handle_open(
+			          handle,
+			          filename_buffer,
+			          LIBVSLVM_OPEN_READ,
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libvslvm_handle_open_physical_volume_files(
+			          handle,
+			          filenames,
+			          1,
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+			vslvm_test_close_number_of_failures = number_of_close_failures[ type_index ];
+#endif
+			*( attempts_before_fail[ type_index ] ) = test_number;
+
+			result = libvslvm_handle_close(
+			          handle,
+			          &error );
+
+			failed = ( *( attempts_before_fail[ type_index ] ) == -1 );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+			if( vslvm_test_close_number_of_failures < number_of_close_failures[ type_index ] )
+			{
+				failed = 1;
+			}
+			vslvm_test_close_number_of_failures = 1;
+#endif
+			*( attempts_before_fail[ type_index ] ) = -1;
+
+			if( failed == 0 )
+			{
+				VSLVM_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 0 );
+
+				test_number = 32;
+			}
+			else
+			{
+				VSLVM_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				VSLVM_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libvslvm_handle_free(
+			          &handle,
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "failed",
+		 failed,
+		 0 );
+	}
+	remove(
+	 filename_buffer );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( handle != NULL )
+	{
+		libvslvm_handle_free(
+		 &handle,
+		 NULL );
+	}
+	remove(
+	 filename_buffer );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+/* Tests the libvslvm_internal_handle_open_read function on a handle that already has metadata
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_handle_open_read_metadata_already_set(
+     void )
+{
+	const char *filename      = "vslvm_test_handle_metadata.tmp";
+	libcerror_error_t *error  = NULL;
+	libvslvm_handle_t *handle = NULL;
+	int result                = 0;
+
+	result = vslvm_test_handle_write_synthetic_image(
+	          filename,
+	          1,
+	          vslvm_test_handle_file_io_metadata );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_initialize(
+	          &handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_handle_open(
+	          handle,
+	          filename,
+	          LIBVSLVM_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvslvm_internal_handle_open_read(
+	          (libvslvm_internal_handle_t *) handle,
+	          ( (libvslvm_internal_handle_t *) handle )->file_io_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvslvm_handle_free(
+	          &handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( handle != NULL )
+	{
+		libvslvm_handle_free(
+		 &handle,
+		 NULL );
+	}
+	remove(
+	 filename );
+
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT ) */
 
 /* The main program
@@ -4620,6 +5743,22 @@ int main(
 #if defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT )
 
 	VSLVM_TEST_RUN(
+	 "libvslvm_handle_open_read_metadata_already_set",
+	 vslvm_test_handle_open_read_metadata_already_set );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_handle_close_failures",
+	 vslvm_test_handle_close_failures );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_handle_open_physical_volume_files_errors",
+	 vslvm_test_handle_open_physical_volume_files_errors );
+
+	VSLVM_TEST_RUN(
 	 "libvslvm_handle_open_file_io_handle_memory",
 	 vslvm_test_handle_open_file_io_handle_memory );
 
@@ -4630,6 +5769,10 @@ int main(
 	VSLVM_TEST_RUN(
 	 "libvslvm_handle_open_and_error_paths",
 	 vslvm_test_handle_open_and_error_paths );
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_handle_file_io_handle_failures",
+	 vslvm_test_handle_file_io_handle_failures );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT ) */
 

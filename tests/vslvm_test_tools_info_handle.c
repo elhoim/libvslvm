@@ -32,10 +32,16 @@
 #include <stdlib.h>
 #endif
 
+#if defined( HAVE_STRING_H ) || defined( WINAPI )
+#include <string.h>
+#endif
+
+#include "vslvm_test_function_hooks.h"
 #include "vslvm_test_libcerror.h"
 #include "vslvm_test_libvslvm.h"
 #include "vslvm_test_macros.h"
 #include "vslvm_test_memory.h"
+#include "vslvm_test_rwlock.h"
 #include "vslvm_test_unused.h"
 
 #include "../vslvmtools/info_handle.h"
@@ -1220,6 +1226,24 @@ int vslvm_test_tools_info_handle_operations(
 	 "error",
 	 error );
 
+	/* Test info_handle_fprint without an open input
+	 */
+	result = info_handle_fprint(
+	          info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Test info_handle_free closing an open handle automatically
 	 */
 	result = info_handle_open_input(
@@ -1274,6 +1298,602 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_VSLVM_TEST_RWLOCK )
+
+/* Tests printing the volume group with the read/write lock functions of the logical volume failing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_info_handle_read_write_lock_failures(
+     void )
+{
+	int *attempts_before_fail[ 3 ] = {
+		&vslvm_test_pthread_rwlock_destroy_attempts_before_fail,
+		&vslvm_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&vslvm_test_pthread_rwlock_unlock_attempts_before_fail };
+
+	const char *test_filename  = "vslvm_test_tools_info_handle_rwlock.tmp";
+	FILE *notify_stream        = NULL;
+	info_handle_t *info_handle = NULL;
+	libcerror_error_t *error   = NULL;
+	int number_of_failures     = 0;
+	int result                 = 0;
+	int test_number            = 0;
+	int type_index             = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_tools_info_handle_create_test_file(
+	          test_filename );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	notify_stream = tmpfile();
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	info_handle->notify_stream = notify_stream;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "vslvm_test_tools_info_handle_rwlock.tmp" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test with pthread_rwlock_destroy, rdlock and unlock failing
+	 */
+	for( type_index = 0;
+	     type_index < 3;
+	     type_index++ )
+	{
+		number_of_failures = 0;
+
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			*( attempts_before_fail[ type_index ] ) = test_number;
+
+			result = info_handle_fprint(
+			          info_handle,
+			          &error );
+
+			if( *( attempts_before_fail[ type_index ] ) != -1 )
+			{
+				*( attempts_before_fail[ type_index ] ) = -1;
+
+				break;
+			}
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSLVM_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			number_of_failures++;
+		}
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSLVM_TEST_ASSERT_GREATER_THAN_INT(
+		 "number_of_failures",
+		 number_of_failures,
+		 0 );
+	}
+	/* Clean up
+	 */
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	file_stream_close(
+	 notify_stream );
+
+	remove(
+	 test_filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( notify_stream != NULL )
+	{
+		file_stream_close(
+		 notify_stream );
+	}
+	remove(
+	 test_filename );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_RWLOCK ) */
+
+/* Tests the info_handle_open_input function with a volume offset that exceeds the maximum file offset
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_info_handle_open_input_volume_offset(
+     void )
+{
+	const char *test_filename  = "vslvm_test_tools_info_handle_offset.tmp";
+	info_handle_t *info_handle = NULL;
+	libcerror_error_t *error   = NULL;
+	int result                 = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_tools_info_handle_create_test_file(
+	          test_filename );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* 2^64 - 1 does not fit in a signed 64-bit offset
+	 */
+	result = info_handle_set_volume_offset(
+	          info_handle,
+	          _SYSTEM_STRING( "18446744073709551615" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "vslvm_test_tools_info_handle_offset.tmp" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 test_filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	remove(
+	 test_filename );
+
+	return( 0 );
+}
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+
+/* Tests the info_handle_fprint function where formatting a byte size fails
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_info_handle_fprint_byte_size_failures(
+     void )
+{
+	/* The sizes in bytes of the volume group extent, physical volume and segment
+	 */
+	const char *expected_strings[ 3 ] = {
+		"\tExtent size:\t\t\t\t65536 bytes\n",
+		"\tVolume size:\t\t\t\t73728 bytes\n",
+		"\t\tSize:\t\t\t\t65536 bytes\n" };
+
+	char output[ 4096 ];
+
+	const char *test_filename  = "vslvm_test_tools_info_handle_size.tmp";
+	FILE *notify_stream        = NULL;
+	info_handle_t *info_handle = NULL;
+	libcerror_error_t *error   = NULL;
+	size_t read_count          = 0;
+	int result                 = 0;
+	int test_number            = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_tools_info_handle_create_test_file(
+	          test_filename );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "vslvm_test_tools_info_handle_size.tmp" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test where snprintf fails for one of the byte sizes
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		notify_stream = tmpfile();
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "notify_stream",
+		 notify_stream );
+
+		info_handle->notify_stream = notify_stream;
+
+		vslvm_test_snprintf_attempts_before_fail = test_number;
+
+		result = info_handle_fprint(
+		          info_handle,
+		          &error );
+
+		if( vslvm_test_snprintf_attempts_before_fail != -1 )
+		{
+			vslvm_test_snprintf_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			rewind(
+			 notify_stream );
+
+			read_count = file_stream_read(
+			              notify_stream,
+			              output,
+			              4095 );
+
+			output[ read_count ] = 0;
+
+			VSLVM_TEST_ASSERT_IS_NOT_NULL(
+			 "expected_string",
+			 strstr(
+			  output,
+			  expected_strings[ test_number ] ) );
+		}
+		file_stream_close(
+		 notify_stream );
+
+		notify_stream = NULL;
+	}
+	/* Clean up
+	 */
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 test_filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( notify_stream != NULL )
+	{
+		file_stream_close(
+		 notify_stream );
+	}
+	remove(
+	 test_filename );
+
+	return( 0 );
+}
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+/* Tests the info_handle_open_input, info_handle_close_input and info_handle_free functions
+ * with library functions failing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_info_handle_close_failures(
+     void )
+{
+	const char *test_filename  = "vslvm_test_tools_info_handle_close.tmp";
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+	int *attempts_before_fail[ 4 ] = {
+		&vslvm_test_memset_attempts_before_fail,
+		&vslvm_test_close_attempts_before_fail,
+		&vslvm_test_close_attempts_before_fail,
+		&vslvm_test_close_attempts_before_fail };
+
+	/* The number of times close fails once it starts to fail
+	 * a descriptor that cannot be closed also makes the later attempts to close it fail
+	 */
+	int number_of_close_failures[ 4 ] = { 1, 1, 2, 3 };
+	int number_of_types               = 4;
+#else
+	int *attempts_before_fail[ 1 ] = {
+		&vslvm_test_memset_attempts_before_fail };
+
+	int number_of_types = 1;
+#endif
+
+	info_handle_t *info_handle = NULL;
+	libcerror_error_t *error   = NULL;
+	int failed                 = 0;
+	int result                 = 0;
+	int test_number            = 0;
+	int type_index             = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_tools_info_handle_create_test_file(
+	          test_filename );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( type_index = 0;
+	     type_index < number_of_types;
+	     type_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 32;
+		     test_number++ )
+		{
+			result = info_handle_initialize(
+			          &info_handle,
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = info_handle_open_input(
+			          info_handle,
+			          _SYSTEM_STRING( "vslvm_test_tools_info_handle_close.tmp" ),
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+			vslvm_test_close_number_of_failures = number_of_close_failures[ type_index ];
+#endif
+			*( attempts_before_fail[ type_index ] ) = test_number;
+
+			result = info_handle_close_input(
+			          info_handle,
+			          &error );
+
+			failed = ( *( attempts_before_fail[ type_index ] ) == -1 );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+			if( vslvm_test_close_number_of_failures < number_of_close_failures[ type_index ] )
+			{
+				failed = 1;
+			}
+			vslvm_test_close_number_of_failures = 1;
+#endif
+			*( attempts_before_fail[ type_index ] ) = -1;
+
+			if( failed == 0 )
+			{
+				VSLVM_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 0 );
+
+				test_number = 32;
+			}
+			else
+			{
+				VSLVM_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				VSLVM_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = info_handle_free(
+			          &info_handle,
+			          &error );
+
+			VSLVM_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "failed",
+		 failed,
+		 0 );
+	}
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+
+	/* Test info_handle_free where closing the open input fails
+	 */
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "vslvm_test_tools_info_handle_close.tmp" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	vslvm_test_close_attempts_before_fail = 0;
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	vslvm_test_close_attempts_before_fail = -1;
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSLVM_TEST_ASSERT_IS_NULL(
+	 "info_handle",
+	 info_handle );
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */
+
+	remove(
+	 test_filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	remove(
+	 test_filename );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1304,6 +1924,34 @@ int main(
 	VSLVM_TEST_RUN(
 	 "info_handle_operations",
 	 vslvm_test_tools_info_handle_operations );
+
+#if defined( HAVE_VSLVM_TEST_RWLOCK )
+
+	VSLVM_TEST_RUN(
+	 "info_handle_read_write_lock_failures",
+	 vslvm_test_tools_info_handle_read_write_lock_failures );
+
+#endif /* defined( HAVE_VSLVM_TEST_RWLOCK ) */
+
+	VSLVM_TEST_RUN(
+	 "info_handle_open_input_volume_offset",
+	 vslvm_test_tools_info_handle_open_input_volume_offset );
+
+#if defined( VSLVM_TEST_FUNCTION_HOOKS )
+
+	VSLVM_TEST_RUN(
+	 "info_handle_fprint_byte_size_failures",
+	 vslvm_test_tools_info_handle_fprint_byte_size_failures );
+
+#endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	VSLVM_TEST_RUN(
+	 "info_handle_close_failures",
+	 vslvm_test_tools_info_handle_close_failures );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
 
 	return( EXIT_SUCCESS );
 

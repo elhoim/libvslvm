@@ -1677,6 +1677,230 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the mount_file_entry functions with an invalid logical volume index and failing copies
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_mount_file_entry_copy_failures(
+     void )
+{
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+	system_character_t name[ 16 ];
+#endif
+
+	libcerror_error_t *error           = NULL;
+	mount_file_entry_t *file_entry     = NULL;
+	mount_file_entry_t *sub_file_entry = NULL;
+	mount_file_system_t *file_system   = NULL;
+	size64_t size                      = 0;
+	int result                         = 0;
+
+	/* Initialize test
+	 */
+	result = mount_file_system_initialize(
+	          &file_system,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_set_path_prefix(
+	          file_system,
+	          _SYSTEM_STRING( "/lvm" ),
+	          5,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A single logical volume without a value
+	 */
+	result = mount_file_system_append_logical_volume(
+	          file_system,
+	          NULL,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test mount_file_entry_get_size with a logical volume index out of bounds
+	 */
+	result = mount_file_entry_initialize(
+	          &file_entry,
+	          file_system,
+	          5,
+	          _SYSTEM_STRING( "lvm6" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_get_size(
+	          file_entry,
+	          &size,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	/* Test mount_file_entry_get_name with memcpy failing
+	 */
+	vslvm_test_memcpy_attempts_before_fail = 0;
+
+	result = mount_file_entry_get_name(
+	          file_entry,
+	          name,
+	          16,
+	          &error );
+
+	if( vslvm_test_memcpy_attempts_before_fail != -1 )
+	{
+		vslvm_test_memcpy_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+	result = mount_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_initialize(
+	          &file_entry,
+	          file_system,
+	          -1,
+	          _SYSTEM_STRING( "" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	/* Test mount_file_entry_get_sub_file_entry_by_index where copying the path fails
+	 */
+	vslvm_test_memcpy_attempts_before_fail = 0;
+
+	result = mount_file_entry_get_sub_file_entry_by_index(
+	          file_entry,
+	          0,
+	          &sub_file_entry,
+	          &error );
+
+	if( vslvm_test_memcpy_attempts_before_fail != -1 )
+	{
+		vslvm_test_memcpy_attempts_before_fail = -1;
+
+		mount_file_entry_free(
+		 &sub_file_entry,
+		 NULL );
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NULL(
+		 "sub_file_entry",
+		 sub_file_entry );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+	/* Clean up
+	 */
+	result = mount_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_free(
+	          &file_system,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( sub_file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &sub_file_entry,
+		 NULL );
+	}
+	if( file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1699,6 +1923,10 @@ int main(
 	VSLVM_TEST_RUN(
 	 "mount_file_entry_operations",
 	 vslvm_test_tools_mount_file_entry_operations );
+
+	VSLVM_TEST_RUN(
+	 "mount_file_entry_copy_failures",
+	 vslvm_test_tools_mount_file_entry_copy_failures );
 
 	return( EXIT_SUCCESS );
 

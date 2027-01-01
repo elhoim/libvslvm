@@ -31,6 +31,10 @@
 #include <stdlib.h>
 #endif
 
+#if defined( HAVE_STRING_H ) || defined( WINAPI )
+#include <string.h>
+#endif
+
 #include "vslvm_test_macros.h"
 #include "vslvm_test_unused.h"
 
@@ -539,6 +543,133 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the vslvmtools_getopt_usage_fprint function with a usage string that exceeds the line length
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_getopt_usage_fprint_long_lines(
+     void )
+{
+	/* Options with an argument, options without an argument and positional arguments
+	 * that do not fit on a single line of 80 characters
+	 */
+	vslvmtools_option_t options[ 9 ] = {
+		{ 'a', "first_argument_with_a_long_name_of_50_characters__", "first" },
+		{ 'b', "second_argument_with_a_long_name_of_50_characters_", "second" },
+		{ 'c', NULL, "third" },
+		{ 'd', NULL, "fourth" },
+		{ 'e', NULL, "fifth" },
+		{ 'f', NULL, "sixth" },
+		{ 'g', NULL, "seventh" },
+		{ 0, "a_positional_argument_with_a_name_of_more_than_80_characters_0123456789_0123456789_0123456789", "source" },
+		{ 0, "target", "target" } };
+
+	char buffer[ 2048 ];
+
+	FILE *stream      = NULL;
+	size_t read_count = 0;
+
+	stream = tmpfile();
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	vslvmtools_getopt_usage_fprint(
+	 stream,
+	 "vslvmtest",
+	 "Test description",
+	 options,
+	 9 );
+
+	rewind(
+	 stream );
+
+	read_count = file_stream_read(
+	              stream,
+	              buffer,
+	              2047 );
+
+	buffer[ read_count ] = 0;
+
+	file_stream_close(
+	 stream );
+
+	stream = NULL;
+
+	/* The second option with an argument is printed on a new line
+	 */
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "buffer",
+	 strstr(
+	  buffer,
+	  "__ ]\n                 [ -b second_argument" ) );
+
+	/* The options without an argument are printed on a new line
+	 */
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "buffer",
+	 strstr(
+	  buffer,
+	  "_ ]\n                 [ -cdefg ]" ) );
+
+	/* The positional argument that follows a line that is too long is printed on a new line
+	 */
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "buffer",
+	 strstr(
+	  buffer,
+	  "6789\n                 target" ) );
+
+	return( 1 );
+
+on_error:
+	if( stream != NULL )
+	{
+		file_stream_close(
+		 stream );
+	}
+	return( 0 );
+}
+
+/* Tests the vslvmtools_getopt_get_options_string function with a string that has no room for an argument indicator
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_getopt_get_options_string_too_small(
+     void )
+{
+	vslvmtools_option_t options[ 1 ] = {
+		{ 'a', "argument", "help" } };
+
+	system_character_t options_string[ 2 ];
+
+	int result = 0;
+
+	options_string[ 1 ] = (system_character_t) 'z';
+
+	result = vslvmtools_getopt_get_options_string(
+	          options,
+	          1,
+	          options_string,
+	          1 );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	/* Nothing is written beyond the size of the string
+	 */
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "options_string[ 1 ]",
+	 (int) options_string[ 1 ],
+	 (int) 'z' );
+
+	return( 1 );
+
+on_error:
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -565,6 +696,14 @@ int main(
 	VSLVM_TEST_RUN(
 	 "vslvmtools_getopt_usage_fprint",
 	 vslvm_test_tools_getopt_usage_fprint );
+
+	VSLVM_TEST_RUN(
+	 "vslvmtools_getopt_usage_fprint_long_lines",
+	 vslvm_test_tools_getopt_usage_fprint_long_lines );
+
+	VSLVM_TEST_RUN(
+	 "vslvmtools_getopt_get_options_string_too_small",
+	 vslvm_test_tools_getopt_get_options_string_too_small );
 
 	return( EXIT_SUCCESS );
 
