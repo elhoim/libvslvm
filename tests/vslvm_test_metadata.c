@@ -2632,12 +2632,15 @@ int vslvm_test_metadata_read_missing_lines(
 	const char *unnamed_header_lines[ 7 ] = {
 		"   {", NULL, "   {", NULL, "   {", NULL, NULL };
 
+	char string[ 32 ];
+
 	libcerror_error_t *error               = NULL;
 	libcsplit_narrow_split_string_t *lines = NULL;
 	const char *header_line                = NULL;
-	char *line                             = NULL;
-	size_t line_size                       = 0;
+	size_t header_line_length              = 0;
+	int expected_number_of_lines           = 0;
 	int function_index                     = 0;
+	int number_of_lines                    = 0;
 	int result                             = 0;
 	int test_case                          = 0;
 
@@ -2680,29 +2683,50 @@ int vslvm_test_metadata_read_missing_lines(
 				{
 					header_line = header_lines[ function_index ];
 				}
-				line_size = narrow_string_length(
-				             header_line ) + 1;
+				header_line_length = narrow_string_length(
+				                      header_line );
 
-				result = libcsplit_narrow_split_string_initialize(
+				VSLVM_TEST_ASSERT_LESS_THAN_INT(
+				 "header_line_length",
+				 (int) header_line_length,
+				 (int) sizeof( string ) - 1 );
+
+				memory_copy(
+				 string,
+				 header_line,
+				 header_line_length );
+
+				expected_number_of_lines = 1;
+
+				/* The end of line makes that the split string has a second line
+				 */
+				if( test_case < 3 )
+				{
+					string[ header_line_length++ ] = '\n';
+
+					expected_number_of_lines = 2;
+				}
+				string[ header_line_length ] = 0;
+
+				result = libcsplit_narrow_string_split(
+				          string,
+				          header_line_length + 1,
+				          '\n',
 				          &lines,
-				          header_line,
-				          line_size,
-				          ( test_case >= 3 ) ? 1 : 2,
 				          &error );
 
 				VSLVM_TEST_ASSERT_EQUAL_INT(
 				 "result",
 				 result,
 				 1 );
-			}
-			/* A segment of the split string that is not set is NULL
-			 */
-			if( test_case >= 2 )
-			{
-				result = libcsplit_narrow_split_string_get_string(
+
+				VSLVM_TEST_ASSERT_IS_NOT_NULL(
+				 "lines",
+				 lines );
+
+				result = libcsplit_narrow_split_string_get_number_of_segments(
 				          lines,
-				          &line,
-				          &line_size,
+				          &number_of_lines,
 				          &error );
 
 				VSLVM_TEST_ASSERT_EQUAL_INT(
@@ -2710,11 +2734,19 @@ int vslvm_test_metadata_read_missing_lines(
 				 result,
 				 1 );
 
+				VSLVM_TEST_ASSERT_EQUAL_INT(
+				 "number_of_lines",
+				 number_of_lines,
+				 expected_number_of_lines );
+			}
+			if( ( test_case == 1 )
+			 || ( test_case == 2 ) )
+			{
 				result = libcsplit_narrow_split_string_set_segment_by_index(
 				          lines,
+				          test_case - 1,
+				          NULL,
 				          0,
-				          line,
-				          line_size,
 				          &error );
 
 				VSLVM_TEST_ASSERT_EQUAL_INT(
