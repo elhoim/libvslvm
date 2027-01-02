@@ -75,52 +75,13 @@ static uint32_t vslvm_test_tools_mount_handle_calculate_crc32(
 	return( checksum );
 }
 
-/* Creates a synthetic LVM2 image file for testing
+/* Creates a synthetic LVM2 image file with specific metadata for testing
  * Returns 1 if successful or -1 on error
  */
-static int vslvm_test_tools_mount_handle_create_test_file(
-            const char *filename )
+static int vslvm_test_tools_mount_handle_create_test_file_with_metadata(
+            const char *filename,
+            const char *metadata_text )
 {
-	const char *metadata_text =
-		"vg0 {\n"
-		"id = \"123456-1234-1234-1234-1234-1234-123456\"\n"
-		"seqno = 1\n"
-		"format = \"lvm2\"\n"
-		"status = [\"RESIZEABLE\", \"READ\", \"WRITE\"]\n"
-		"flags = []\n"
-		"extent_size = 128\n"
-		"max_lv = 0\n"
-		"max_pv = 0\n"
-		"physical_volumes {\n"
-		"pv0 {\n"
-		"id = \"abcdef-1234-5678-9012-3456-7890-123456\"\n"
-		"device = \"/dev/loop0\"\n"
-		"status = [\"ALLOCATABLE\"]\n"
-		"flags = []\n"
-		"dev_size = 144\n"
-		"pe_start = 16\n"
-		"pe_count = 1\n"
-		"}\n"
-		"}\n"
-		"logical_volumes {\n"
-		"lv0 {\n"
-		"id = \"fedcba-4321-8765-2109-6543-0987-654321\"\n"
-		"status = [\"READ\", \"WRITE\", \"VISIBLE\"]\n"
-		"flags = []\n"
-		"segment_count = 1\n"
-		"segment1 {\n"
-		"start_extent = 0\n"
-		"extent_count = 1\n"
-		"type = \"striped\"\n"
-		"stripe_count = 1\n"
-		"stripes = [\n"
-		"\"pv0\", 0\n"
-		"]\n"
-		"}\n"
-		"}\n"
-		"}\n"
-		"}\n";
-
 	FILE *stream               = NULL;
 	uint8_t *image_data        = NULL;
 	size_t image_data_size     = 73728;
@@ -426,6 +387,57 @@ on_error:
 		 &error );
 	}
 	return( 0 );
+}
+
+/* Creates a synthetic LVM2 image file for testing
+ * Returns 1 if successful or -1 on error
+ */
+static int vslvm_test_tools_mount_handle_create_test_file(
+            const char *filename )
+{
+	const char *metadata_text =
+		"vg0 {\n"
+		"id = \"123456-1234-1234-1234-1234-1234-123456\"\n"
+		"seqno = 1\n"
+		"format = \"lvm2\"\n"
+		"status = [\"RESIZEABLE\", \"READ\", \"WRITE\"]\n"
+		"flags = []\n"
+		"extent_size = 128\n"
+		"max_lv = 0\n"
+		"max_pv = 0\n"
+		"physical_volumes {\n"
+		"pv0 {\n"
+		"id = \"abcdef-1234-5678-9012-3456-7890-123456\"\n"
+		"device = \"/dev/loop0\"\n"
+		"status = [\"ALLOCATABLE\"]\n"
+		"flags = []\n"
+		"dev_size = 144\n"
+		"pe_start = 16\n"
+		"pe_count = 1\n"
+		"}\n"
+		"}\n"
+		"logical_volumes {\n"
+		"lv0 {\n"
+		"id = \"fedcba-4321-8765-2109-6543-0987-654321\"\n"
+		"status = [\"READ\", \"WRITE\", \"VISIBLE\"]\n"
+		"flags = []\n"
+		"segment_count = 1\n"
+		"segment1 {\n"
+		"start_extent = 0\n"
+		"extent_count = 1\n"
+		"type = \"striped\"\n"
+		"stripe_count = 1\n"
+		"stripes = [\n"
+		"\"pv0\", 0\n"
+		"]\n"
+		"}\n"
+		"}\n"
+		"}\n"
+		"}\n";
+
+	return( vslvm_test_tools_mount_handle_create_test_file_with_metadata(
+	         filename,
+	         metadata_text ) );
 }
 
 /* Tests the mount_handle_initialize and mount_handle_free functions
@@ -1243,6 +1255,314 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the mount_handle_open function with a volume offset that exceeds the maximum file offset
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_mount_handle_open_volume_offset(
+     void )
+{
+	const char *test_filename    = "vslvm_test_tools_mount_handle_offset.tmp";
+	libcerror_error_t *error     = NULL;
+	mount_handle_t *mount_handle = NULL;
+	int result                   = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_tools_mount_handle_create_test_file(
+	          test_filename );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* 2^64 - 1 does not fit in a signed 64-bit offset
+	 */
+	result = mount_handle_set_offset(
+	          mount_handle,
+	          _SYSTEM_STRING( "18446744073709551615" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "vslvm_test_tools_mount_handle_offset.tmp" ),
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 test_filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 test_filename );
+
+	return( 0 );
+}
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+/* Tests the mount_handle_open function where growing the array of logical volumes fails
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_mount_handle_open_realloc_failures(
+     void )
+{
+	/* 17 logical volumes, which is more than fit in a pre-allocated array
+	 */
+	const char *metadata_text =
+		"vg0 {\nextent_size = 128\nphysical_volumes {\npv0 {\n}\n}\nlogical_volumes {\n"
+		"a {\n}\nb {\n}\nc {\n}\nd {\n}\ne {\n}\nf {\n}\ng {\n}\nh {\n}\ni {\n}\n"
+		"j {\n}\nk {\n}\nl {\n}\nm {\n}\nn {\n}\no {\n}\np {\n}\nq {\n}\n"
+		"}\n}\n";
+
+	const char *test_filename    = "vslvm_test_tools_mount_handle_realloc.tmp";
+	libcerror_error_t *error     = NULL;
+	mount_handle_t *mount_handle = NULL;
+	int result                   = 0;
+	int test_number              = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_tools_mount_handle_create_test_file_with_metadata(
+	          test_filename,
+	          metadata_text );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 64;
+	     test_number++ )
+	{
+		result = mount_handle_initialize(
+		          &mount_handle,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		vslvm_test_realloc_attempts_before_fail = test_number;
+
+		result = mount_handle_open(
+		          mount_handle,
+		          _SYSTEM_STRING( "vslvm_test_tools_mount_handle_realloc.tmp" ),
+		          &error );
+
+		if( vslvm_test_realloc_attempts_before_fail != -1 )
+		{
+			vslvm_test_realloc_attempts_before_fail = -1;
+
+			break;
+		}
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = mount_handle_free(
+		          &mount_handle,
+		          &error );
+
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	VSLVM_TEST_ASSERT_LESS_THAN_INT(
+	 "test_number",
+	 test_number,
+	 64 );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Clean up
+	 */
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 test_filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 test_filename );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+/* Tests the mount_handle_get_file_entry_by_path function where the logical volume is missing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_tools_mount_handle_missing_logical_volume(
+     void )
+{
+	libcerror_error_t *error       = NULL;
+	mount_file_entry_t *file_entry = NULL;
+	mount_handle_t *mount_handle   = NULL;
+	int result                     = 0;
+
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_path_prefix(
+	          mount_handle,
+	          _SYSTEM_STRING( "/lvm" ),
+	          5,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_append_logical_volume(
+	          mount_handle->file_system,
+	          NULL,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_get_file_entry_by_path(
+	          mount_handle,
+	          _SYSTEM_STRING( "/lvm1" ),
+	          &file_entry,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	VSLVM_TEST_ASSERT_IS_NULL(
+	 "file_entry",
+	 file_entry );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1269,6 +1589,22 @@ int main(
 	VSLVM_TEST_RUN(
 	 "mount_handle_operations",
 	 vslvm_test_tools_mount_handle_operations );
+
+	VSLVM_TEST_RUN(
+	 "mount_handle_open_volume_offset",
+	 vslvm_test_tools_mount_handle_open_volume_offset );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	VSLVM_TEST_RUN(
+	 "mount_handle_open_realloc_failures",
+	 vslvm_test_tools_mount_handle_open_realloc_failures );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+	VSLVM_TEST_RUN(
+	 "mount_handle_missing_logical_volume",
+	 vslvm_test_tools_mount_handle_missing_logical_volume );
 
 	return( EXIT_SUCCESS );
 

@@ -2903,6 +2903,317 @@ on_error:
 	return( 0 );
 }
 
+/* Tests reading a physical volume label with limited or missing data
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_physical_volume_read_label_limits(
+     void )
+{
+	uint8_t file_data[ 2048 ];
+
+	libbfio_handle_t *file_io_handle                      = NULL;
+	libbfio_pool_t *file_io_pool                          = NULL;
+	libcerror_error_t *error                              = NULL;
+	libvslvm_data_area_descriptor_t *data_area_descriptor = NULL;
+	libvslvm_physical_volume_t *physical_volume           = NULL;
+	uint8_t *label_data                                   = NULL;
+	int entry_index                                       = 0;
+	int result                                            = 0;
+
+	/* Initialize test
+	 * The label is stored in the second sector of the file data
+	 */
+	memory_set(
+	 file_data,
+	 0,
+	 2048 );
+
+	label_data = &( file_data[ 512 ] );
+
+	memory_copy(
+	 label_data,
+	 "LABELONE",
+	 8 );
+
+	memory_copy(
+	 &( label_data[ 24 ] ),
+	 "LVM2 001",
+	 8 );
+
+	result = libvslvm_physical_volume_initialize(
+	          &physical_volume,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test libvslvm_internal_physical_volume_read_label_data error cases
+	 */
+	result = libvslvm_internal_physical_volume_read_label_data(
+	          (libvslvm_internal_physical_volume_t *) physical_volume,
+	          label_data,
+	          0,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Data area descriptors at offset 72 up to 488, followed by the terminator
+	 * which leaves no room for metadata area descriptors
+	 */
+	memory_set(
+	 &( label_data[ 72 ] ),
+	 1,
+	 416 );
+
+	result = libvslvm_internal_physical_volume_read_label_data(
+	          (libvslvm_internal_physical_volume_t *) physical_volume,
+	          label_data,
+	          512,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test libvslvm_physical_volume_get_data_area_descriptor_by_offset with the value already set
+	 */
+	data_area_descriptor = (libvslvm_data_area_descriptor_t *) 0x12345678UL;
+
+	result = libvslvm_physical_volume_get_data_area_descriptor_by_offset(
+	          physical_volume,
+	          0,
+	          &data_area_descriptor,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libvslvm_internal_physical_volume_free(
+	          (libvslvm_internal_physical_volume_t **) &physical_volume,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test libvslvm_physical_volume_read_element_data with a file without a label
+	 */
+	memory_set(
+	 label_data,
+	 0,
+	 512 );
+
+	result = libbfio_memory_range_initialize(
+	          &file_io_handle,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_memory_range_set(
+	          file_io_handle,
+	          file_data,
+	          2048,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_pool_initialize(
+	          &file_io_pool,
+	          0,
+	          0,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_pool_append_handle(
+	          file_io_pool,
+	          &entry_index,
+	          file_io_handle,
+	          LIBBFIO_OPEN_READ,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	file_io_handle = NULL;
+
+	result = libvslvm_physical_volume_read_element_data(
+	          NULL,
+	          file_io_pool,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test libvslvm_physical_volume_read_element_data where the value cannot be set in the element
+	 */
+	memory_copy(
+	 &( file_data[ 512 ] ),
+	 "LABELONE",
+	 8 );
+
+	memory_copy(
+	 &( file_data[ 536 ] ),
+	 "LVM2 001",
+	 8 );
+
+	result = libvslvm_physical_volume_read_element_data(
+	          NULL,
+	          file_io_pool,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	/* Test libvslvm_physical_volume_read_element_data with malloc failing
+	 */
+	vslvm_test_malloc_attempts_before_fail = 0;
+
+	result = libvslvm_physical_volume_read_element_data(
+	          NULL,
+	          file_io_pool,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	if( vslvm_test_malloc_attempts_before_fail != -1 )
+	{
+		vslvm_test_malloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+	}
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+	result = libbfio_pool_free(
+	          &file_io_pool,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_io_pool != NULL )
+	{
+		libbfio_pool_free(
+		 &file_io_pool,
+		 NULL );
+	}
+	if( physical_volume != NULL )
+	{
+		libvslvm_internal_physical_volume_free(
+		 (libvslvm_internal_physical_volume_t **) &physical_volume,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT ) */
 
 /* The main program
@@ -2921,6 +3232,10 @@ int main(
 	VSLVM_TEST_UNREFERENCED_PARAMETER( argv )
 
 #if defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT )
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_physical_volume_read_label_limits",
+	 vslvm_test_physical_volume_read_label_limits );
 
 	VSLVM_TEST_RUN(
 	 "libvslvm_physical_volume_initialize",

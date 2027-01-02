@@ -639,6 +639,79 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+/* Tests the libvslvm_chunk_data_free function where clearing the data fails
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_chunk_data_free_memset_failure(
+     void )
+{
+	libcerror_error_t *error          = NULL;
+	libvslvm_chunk_data_t *chunk_data = NULL;
+	int result                        = 0;
+
+	/* Initialize test
+	 */
+	result = libvslvm_chunk_data_initialize(
+	          &chunk_data,
+	          512,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The data is cleared before it is freed
+	 */
+	vslvm_test_memset_attempts_before_fail = 0;
+
+	result = libvslvm_chunk_data_free(
+	          &chunk_data,
+	          &error );
+
+	if( vslvm_test_memset_attempts_before_fail != -1 )
+	{
+		vslvm_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NULL(
+		 "chunk_data",
+		 chunk_data );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( chunk_data != NULL )
+	{
+		libvslvm_chunk_data_free(
+		 &chunk_data,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT ) */
 
 /* The main program
@@ -661,6 +734,14 @@ int main(
 	VSLVM_TEST_RUN(
 	 "libvslvm_chunk_data_initialize",
 	 vslvm_test_chunk_data_initialize );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_chunk_data_free_memset_failure",
+	 vslvm_test_chunk_data_free_memset_failure );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
 
 	VSLVM_TEST_RUN(
 	 "libvslvm_chunk_data_free",

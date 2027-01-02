@@ -51,11 +51,23 @@ extern "C" {
 
 #if defined( VSLVM_TEST_FUNCTION_HOOKS )
 
+extern int vslvm_test_clock_gettime_attempts_before_fail;
+
+extern int vslvm_test_close_attempts_before_fail;
+
+extern int vslvm_test_close_number_of_failures;
+
 extern int vslvm_test_fclose_attempts_before_fail;
 
 extern int vslvm_test_fprintf_attempts_before_fail;
 
+extern int vslvm_test_localeconv_attempts_before_fail;
+
+extern int vslvm_test_setvbuf_attempts_before_fail;
+
 extern int vslvm_test_signal_attempts_before_fail;
+
+extern int vslvm_test_snprintf_attempts_before_fail;
 
 #endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */
 

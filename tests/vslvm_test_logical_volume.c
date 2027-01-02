@@ -34,6 +34,7 @@
 #include "vslvm_test_libvslvm.h"
 #include "vslvm_test_macros.h"
 #include "vslvm_test_memory.h"
+#include "vslvm_test_rwlock.h"
 #include "vslvm_test_unused.h"
 
 #include "../libvslvm/libvslvm_data_area_descriptor.h"
@@ -1972,6 +1973,518 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvslvm_logical_volume_read_chunk_data function
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_logical_volume_read_chunk_data(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	/* Test error cases
+	 */
+	result = libvslvm_logical_volume_read_chunk_data(
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          0,
+	          0,
+	          (size64_t) SSIZE_MAX + 1,
+	          0,
+	          0,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_VSLVM_TEST_RWLOCK )
+
+/* Calls one of the logical volume functions that use the read/write lock
+ * Returns the result of the function
+ */
+static int vslvm_test_logical_volume_call_function(
+            libvslvm_logical_volume_t *logical_volume,
+            int function_index,
+            libcerror_error_t **error )
+{
+	char string[ 64 ];
+	uint8_t buffer[ 16 ];
+
+	libvslvm_segment_t *segment = NULL;
+	off64_t offset              = 0;
+	size64_t size               = 0;
+	size_t string_size          = 0;
+	int number_of_segments      = 0;
+	int result                  = 0;
+
+	switch( function_index )
+	{
+		case 0:
+			return( (int) libvslvm_logical_volume_read_buffer(
+			               logical_volume,
+			               buffer,
+			               16,
+			               error ) );
+
+		case 1:
+			return( (int) libvslvm_logical_volume_read_buffer_at_offset(
+			               logical_volume,
+			               buffer,
+			               16,
+			               0,
+			               error ) );
+
+		case 2:
+			return( (int) libvslvm_logical_volume_seek_offset(
+			               logical_volume,
+			               0,
+			               SEEK_SET,
+			               error ) );
+
+		case 3:
+			return( libvslvm_logical_volume_get_offset(
+			         logical_volume,
+			         &offset,
+			         error ) );
+
+		case 4:
+			return( libvslvm_logical_volume_get_size(
+			         logical_volume,
+			         &size,
+			         error ) );
+
+		case 5:
+			return( libvslvm_logical_volume_get_name_size(
+			         logical_volume,
+			         &string_size,
+			         error ) );
+
+		case 6:
+			return( libvslvm_logical_volume_get_name(
+			         logical_volume,
+			         string,
+			         64,
+			         error ) );
+
+		case 7:
+			return( libvslvm_logical_volume_get_identifier_size(
+			         logical_volume,
+			         &string_size,
+			         error ) );
+
+		case 8:
+			return( libvslvm_logical_volume_get_identifier(
+			         logical_volume,
+			         string,
+			         64,
+			         error ) );
+
+		case 9:
+			return( libvslvm_logical_volume_get_number_of_segments(
+			         logical_volume,
+			         &number_of_segments,
+			         error ) );
+
+		case 10:
+			result = libvslvm_logical_volume_get_segment(
+			          logical_volume,
+			          0,
+			          &segment,
+			          error );
+
+			if( segment != NULL )
+			{
+				libvslvm_segment_free(
+				 &segment,
+				 NULL );
+			}
+			return( result );
+	}
+	return( 0 );
+}
+
+/* Tests the logical volume functions with the read/write lock functions failing
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_logical_volume_read_write_lock_failures(
+     void )
+{
+	uint8_t backing_data[ 65536 ];
+
+	int *attempts_before_fail[ 3 ] = {
+		&vslvm_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&vslvm_test_pthread_rwlock_wrlock_attempts_before_fail,
+		&vslvm_test_pthread_rwlock_unlock_attempts_before_fail };
+
+	libbfio_pool_t *file_io_pool                            = NULL;
+	libcerror_error_t *error                                = NULL;
+	libvslvm_io_handle_t *io_handle                         = NULL;
+	libvslvm_logical_volume_t *logical_volume               = NULL;
+	libvslvm_logical_volume_t *test_logical_volume          = NULL;
+	libvslvm_logical_volume_values_t *logical_volume_values = NULL;
+	libvslvm_volume_group_t *volume_group                   = NULL;
+	int function_index                                      = 0;
+	int number_of_failures                                  = 0;
+	int result                                              = 0;
+	int test_number                                         = 0;
+	int type_index                                          = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_logical_volume_setup(
+	          backing_data,
+	          65536,
+	          &io_handle,
+	          &volume_group,
+	          &file_io_pool,
+	          &logical_volume_values,
+	          &logical_volume );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test the functions with pthread_rwlock_rdlock, wrlock and unlock failing
+	 */
+	for( function_index = 0;
+	     function_index < 11;
+	     function_index++ )
+	{
+		number_of_failures = 0;
+
+		for( type_index = 0;
+		     type_index < 3;
+		     type_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 32;
+			     test_number++ )
+			{
+				*( attempts_before_fail[ type_index ] ) = test_number;
+
+				result = vslvm_test_logical_volume_call_function(
+				          logical_volume,
+				          function_index,
+				          &error );
+
+				if( *( attempts_before_fail[ type_index ] ) != -1 )
+				{
+					*( attempts_before_fail[ type_index ] ) = -1;
+
+					break;
+				}
+				VSLVM_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				VSLVM_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+
+				number_of_failures++;
+			}
+			/* Without a failure the function is successful
+			 */
+			VSLVM_TEST_ASSERT_NOT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSLVM_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		/* Every function grabs and releases the read/write lock
+		 */
+		VSLVM_TEST_ASSERT_GREATER_THAN_INT(
+		 "number_of_failures",
+		 number_of_failures,
+		 1 );
+	}
+	result = libvslvm_logical_volume_free(
+	          &logical_volume,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test libvslvm_logical_volume_free with pthread_rwlock_destroy failing
+	 */
+	result = libvslvm_logical_volume_initialize(
+	          &test_logical_volume,
+	          io_handle,
+	          volume_group,
+	          file_io_pool,
+	          logical_volume_values,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	vslvm_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = libvslvm_logical_volume_free(
+	          &test_logical_volume,
+	          &error );
+
+	vslvm_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NULL(
+	 "test_logical_volume",
+	 test_logical_volume );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	libvslvm_logical_volume_values_free(
+	 &logical_volume_values,
+	 NULL );
+
+	libbfio_pool_free(
+	 &file_io_pool,
+	 NULL );
+
+	libvslvm_internal_volume_group_free(
+	 (libvslvm_internal_volume_group_t **) &volume_group,
+	 NULL );
+
+	libvslvm_io_handle_free(
+	 &io_handle,
+	 NULL );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( logical_volume != NULL )
+	{
+		libvslvm_logical_volume_free(
+		 &logical_volume,
+		 NULL );
+	}
+	if( test_logical_volume != NULL )
+	{
+		libvslvm_logical_volume_free(
+		 &test_logical_volume,
+		 NULL );
+	}
+	if( logical_volume_values != NULL )
+	{
+		libvslvm_logical_volume_values_free(
+		 &logical_volume_values,
+		 NULL );
+	}
+	if( file_io_pool != NULL )
+	{
+		libbfio_pool_free(
+		 &file_io_pool,
+		 NULL );
+	}
+	if( volume_group != NULL )
+	{
+		libvslvm_internal_volume_group_free(
+		 (libvslvm_internal_volume_group_t **) &volume_group,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libvslvm_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_RWLOCK ) */
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+/* Tests the libvslvm_logical_volume_free function where clearing the cached data fails
+ * Returns 1 if successful or 0 if not
+ */
+int vslvm_test_logical_volume_free_memset_failure(
+     void )
+{
+	uint8_t backing_data[ 65536 ];
+	uint8_t read_buffer[ 16 ];
+
+	libbfio_pool_t *file_io_pool                            = NULL;
+	libcerror_error_t *error                                = NULL;
+	libvslvm_io_handle_t *io_handle                         = NULL;
+	libvslvm_logical_volume_t *logical_volume               = NULL;
+	libvslvm_logical_volume_values_t *logical_volume_values = NULL;
+	libvslvm_volume_group_t *volume_group                   = NULL;
+	ssize_t read_count                                      = 0;
+	int result                                              = 0;
+
+	/* Initialize test
+	 */
+	result = vslvm_test_logical_volume_setup(
+	          backing_data,
+	          65536,
+	          &io_handle,
+	          &volume_group,
+	          &file_io_pool,
+	          &logical_volume_values,
+	          &logical_volume );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Reading fills the cache with chunk data
+	 */
+	read_count = libvslvm_logical_volume_read_buffer_at_offset(
+	              logical_volume,
+	              read_buffer,
+	              16,
+	              0,
+	              &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 16 );
+
+	/* The chunk data is cleared when the cache is freed
+	 */
+	vslvm_test_memset_attempts_before_fail = 0;
+
+	result = libvslvm_logical_volume_free(
+	          &logical_volume,
+	          &error );
+
+	if( vslvm_test_memset_attempts_before_fail != -1 )
+	{
+		vslvm_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSLVM_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSLVM_TEST_ASSERT_IS_NULL(
+		 "logical_volume",
+		 logical_volume );
+
+		VSLVM_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Clean up
+	 */
+	libvslvm_logical_volume_values_free(
+	 &logical_volume_values,
+	 NULL );
+
+	libbfio_pool_free(
+	 &file_io_pool,
+	 NULL );
+
+	libvslvm_internal_volume_group_free(
+	 (libvslvm_internal_volume_group_t **) &volume_group,
+	 NULL );
+
+	libvslvm_io_handle_free(
+	 &io_handle,
+	 NULL );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( logical_volume != NULL )
+	{
+		libvslvm_logical_volume_free(
+		 &logical_volume,
+		 NULL );
+	}
+	if( logical_volume_values != NULL )
+	{
+		libvslvm_logical_volume_values_free(
+		 &logical_volume_values,
+		 NULL );
+	}
+	if( file_io_pool != NULL )
+	{
+		libbfio_pool_free(
+		 &file_io_pool,
+		 NULL );
+	}
+	if( volume_group != NULL )
+	{
+		libvslvm_internal_volume_group_free(
+		 (libvslvm_internal_volume_group_t **) &volume_group,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libvslvm_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT ) */
 
 /* The main program
@@ -2010,6 +2523,26 @@ int main(
 	VSLVM_TEST_RUN(
 	 "libvslvm_logical_volume_error_and_memory_paths",
 	 vslvm_test_logical_volume_error_and_memory_paths );
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_logical_volume_read_chunk_data",
+	 vslvm_test_logical_volume_read_chunk_data );
+
+#if defined( HAVE_VSLVM_TEST_MEMORY )
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_logical_volume_free_memset_failure",
+	 vslvm_test_logical_volume_free_memset_failure );
+
+#endif /* defined( HAVE_VSLVM_TEST_MEMORY ) */
+
+#if defined( HAVE_VSLVM_TEST_RWLOCK )
+
+	VSLVM_TEST_RUN(
+	 "libvslvm_logical_volume_read_write_lock_failures",
+	 vslvm_test_logical_volume_read_write_lock_failures );
+
+#endif /* defined( HAVE_VSLVM_TEST_RWLOCK ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSLVM_DLL_IMPORT ) */
 

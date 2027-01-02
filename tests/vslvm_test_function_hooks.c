@@ -22,6 +22,10 @@
 #include <common.h>
 #include <types.h>
 
+#if defined( HAVE_LOCALE_H )
+#include <locale.h>
+#endif
+
 #if defined( HAVE_SIGNAL_H )
 #include <signal.h>
 #endif
@@ -44,6 +48,14 @@
 #undef VSLVM_TEST_DEFINITION_GNU
 #endif
 #endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) */
+
+#if defined( HAVE_TIME_H )
+#include <time.h>
+#endif
+
+#if defined( HAVE_UNISTD_H )
+#include <unistd.h>
+#endif
 
 #include "vslvm_test_function_hooks.h"
 
@@ -182,5 +194,225 @@ vslvm_test_sighandler_t signal(
 }
 
 #endif /* defined( HAVE_SIGNAL_H ) */
+
+#if defined( HAVE_CLOCK_GETTIME )
+
+static int (*vslvm_test_real_clock_gettime)( clockid_t, struct timespec * ) = NULL;
+int vslvm_test_clock_gettime_attempts_before_fail = -1;
+
+/* Custom clock_gettime for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 on success or -1 on error
+ */
+int clock_gettime(
+     clockid_t clock_identifier,
+     struct timespec *time_structure )
+{
+	if( vslvm_test_real_clock_gettime == NULL )
+	{
+		vslvm_test_real_clock_gettime = dlsym(
+		                                RTLD_NEXT,
+		                                "clock_gettime" );
+
+		if( vslvm_test_real_clock_gettime == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( vslvm_test_clock_gettime_attempts_before_fail == 0 )
+	{
+		vslvm_test_clock_gettime_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( vslvm_test_clock_gettime_attempts_before_fail > 0 )
+	{
+		vslvm_test_clock_gettime_attempts_before_fail--;
+	}
+	return( vslvm_test_real_clock_gettime(
+	         clock_identifier,
+	         time_structure ) );
+}
+
+#endif /* defined( HAVE_CLOCK_GETTIME ) */
+
+#if defined( HAVE_CLOSE ) && !defined( WINAPI )
+
+static int (*vslvm_test_real_close)( int ) = NULL;
+int vslvm_test_close_attempts_before_fail  = -1;
+int vslvm_test_close_number_of_failures    = 1;
+
+/* Custom close for testing function error cases
+ * Once it starts to fail it does so for the remaining vslvm_test_close_number_of_failures
+ * calls, without closing the file descriptor
+ * Returns 0 if successful or -1 on error
+ */
+int close(
+     int file_descriptor )
+{
+	if( vslvm_test_real_close == NULL )
+	{
+		vslvm_test_real_close = dlsym(
+		                         RTLD_NEXT,
+		                         "close" );
+
+		if( vslvm_test_real_close == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( vslvm_test_close_attempts_before_fail == 0 )
+	{
+		vslvm_test_close_number_of_failures--;
+
+		if( vslvm_test_close_number_of_failures <= 0 )
+		{
+			vslvm_test_close_attempts_before_fail = -1;
+		}
+		return( -1 );
+	}
+	else if( vslvm_test_close_attempts_before_fail > 0 )
+	{
+		vslvm_test_close_attempts_before_fail--;
+	}
+	return( vslvm_test_real_close(
+	         file_descriptor ) );
+}
+
+#endif /* defined( HAVE_CLOSE ) && !defined( WINAPI ) */
+
+#if defined( HAVE_LOCALE_H ) && defined( HAVE_LOCALECONV )
+
+static struct lconv *(*vslvm_test_real_localeconv)( void ) = NULL;
+int vslvm_test_localeconv_attempts_before_fail = -1;
+
+/* Custom localeconv for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns the locale data on success or NULL on error
+ */
+struct lconv * localeconv(
+     void )
+{
+	if( vslvm_test_real_localeconv == NULL )
+	{
+		vslvm_test_real_localeconv = dlsym(
+		                             RTLD_NEXT,
+		                             "localeconv" );
+
+		if( vslvm_test_real_localeconv == NULL )
+		{
+			return( NULL );
+		}
+	}
+	if( vslvm_test_localeconv_attempts_before_fail == 0 )
+	{
+		vslvm_test_localeconv_attempts_before_fail = -1;
+
+		return( NULL );
+	}
+	else if( vslvm_test_localeconv_attempts_before_fail > 0 )
+	{
+		vslvm_test_localeconv_attempts_before_fail--;
+	}
+	return( vslvm_test_real_localeconv() );
+}
+
+#endif /* defined( HAVE_LOCALE_H ) && defined( HAVE_LOCALECONV ) */
+
+static int (*vslvm_test_real_setvbuf)( FILE *, char *, int, size_t ) = NULL;
+int vslvm_test_setvbuf_attempts_before_fail = -1;
+
+/* Custom setvbuf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 on success or non-zero on error
+ */
+int setvbuf(
+     FILE *stream,
+     char *buffer,
+     int mode,
+     size_t size )
+{
+	if( vslvm_test_real_setvbuf == NULL )
+	{
+		vslvm_test_real_setvbuf = dlsym(
+		                          RTLD_NEXT,
+		                          "setvbuf" );
+
+		if( vslvm_test_real_setvbuf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( vslvm_test_setvbuf_attempts_before_fail == 0 )
+	{
+		vslvm_test_setvbuf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( vslvm_test_setvbuf_attempts_before_fail > 0 )
+	{
+		vslvm_test_setvbuf_attempts_before_fail--;
+	}
+	return( vslvm_test_real_setvbuf(
+	         stream,
+	         buffer,
+	         mode,
+	         size ) );
+}
+
+static int (*vslvm_test_real_vsnprintf)( char *, size_t, const char *, va_list ) = NULL;
+int vslvm_test_snprintf_attempts_before_fail                                     = -1;
+
+/* Custom snprintf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns the number of characters printed or -1 on error
+ */
+int snprintf(
+     char *string,
+     size_t size,
+     const char *format,
+     ... )
+{
+	va_list argument_list;
+
+	int result = 0;
+
+	if( vslvm_test_real_vsnprintf == NULL )
+	{
+		vslvm_test_real_vsnprintf = dlsym(
+		                             RTLD_NEXT,
+		                             "vsnprintf" );
+
+		if( vslvm_test_real_vsnprintf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( vslvm_test_snprintf_attempts_before_fail == 0 )
+	{
+		vslvm_test_snprintf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( vslvm_test_snprintf_attempts_before_fail > 0 )
+	{
+		vslvm_test_snprintf_attempts_before_fail--;
+	}
+	va_start(
+	 argument_list,
+	 format );
+
+	result = vslvm_test_real_vsnprintf(
+	          string,
+	          size,
+	          format,
+	          argument_list );
+
+	va_end(
+	 argument_list );
+
+	return( result );
+}
+
 #endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) */
 #endif /* defined( VSLVM_TEST_FUNCTION_HOOKS ) */

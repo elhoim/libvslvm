@@ -1078,6 +1078,24 @@ int vslvm_test_volume_group_set_io_values(
 	libcerror_error_free(
 	 &error );
 
+	result = libvslvm_volume_group_set_io_values(
+	          volume_group,
+	          NULL,
+	          NULL,
+	          &error );
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Clean up
 	 */
 	result = libvslvm_internal_volume_group_free(
@@ -1739,6 +1757,28 @@ int vslvm_test_volume_group_volumes_functions(
 	 "result",
 	 result,
 	 -1 );
+
+	libcerror_error_free(
+	 &error );
+
+	get_physical_volume = (libvslvm_physical_volume_t *) 0x12345678UL;
+
+	result = libvslvm_volume_group_get_physical_volume(
+	          volume_group,
+	          0,
+	          &get_physical_volume,
+	          &error );
+
+	get_physical_volume = NULL;
+
+	VSLVM_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSLVM_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
 
 	libcerror_error_free(
 	 &error );
